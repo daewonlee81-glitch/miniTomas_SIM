@@ -1,0 +1,4 @@
+- Blockly — Apache License 2.0, Google LLC (https://github.com/google/blockly)
+- three.js — MIT License, three.js authors (https://threejs.org)
+- RoboTomas · miniTomas 로고와 캐릭터(brand/): ROBOTOMAS 의 자료에서 가져옴. 권리는 ROBOTOMAS 에 있음
+- 로봇 3D 모형 · 경기장 · 수업 글: RoboMakers

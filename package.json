@@ -1,0 +1,1 @@
+{ "name": "minitomas-sim", "private": true, "type": "module", "scripts": { "build": "node tools/build.mjs", "test": "node tests/engine.mjs" }, "devDependencies": { "blockly": "^13.5.1", "esbuild": "*", "three": "^0.188.0" } }

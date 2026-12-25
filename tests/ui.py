@@ -1,0 +1,46 @@
+# 실제 화면 테스트: python3 tests/ui.py [저장할 폴더]
+import sys, os, json
+from playwright.sync_api import sync_playwright
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True)
+bad = []
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+    pg = b.new_page(viewport={'width': 1440, 'height': 860}); errs = []
+    pg.on('console', lambda m: errs.append(m.text) if m.type in ('error', 'warning') and 'GPU stall' not in m.text and 'swiftshader' not in m.text.lower() else None); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('requestfailed', lambda r: errs.append('REQ ' + r.url))
+    pg.goto('file://' + root + '/index.html?lang=ko'); pg.screenshot(path=out + '/home.png')
+    # 모든 수업: 실제 블록 창에 예시 답안을 넣고 저장 형식 그대로 실행
+    for l in pg.evaluate('__mt.LESSONS.map(l=>[l.id,l.kind||"",!!l.answer])'):
+        if not l[2]: continue
+        for lg in (('ko', 'en', 'zh') if l[0] in ('m5', 't3', 't4', 'r4') else ('ko',)):
+            r = pg.evaluate('''([id,lg])=>{__mt.lang(lg);__mt.open(id);__mt.put(structuredClone(__mt.L.answer));__mt.run();return __mt.fast()}''', [l[0], lg])
+            print(l[0], lg, r); (r or bad.append(l[0] + lg))
+        if l[0] in ('l3', 'm5', 's1', 't2', 't4', 'r2', 'r4', 'r5', 'r6'): pg.wait_for_timeout(500); pg.screenshot(path=f'{out}/{l[0]}.png')
+    pg.evaluate("__mt.lang('ko')")
+    pg.evaluate("__mt.open('l1')"); pg.wait_for_timeout(600)
+    for k in ['board', 'motor', 'batt', 'us', 'bump', 'line']: pg.click(f'[data-part={k}]')
+    pg.wait_for_timeout(300); pg.screenshot(path=out + '/l1.png'); pg.evaluate('__mt.passed') or bad.append('l1')
+    pg.evaluate("__mt.open('l2')"); pg.click('[data-plug="3"]'); pg.wait_for_timeout(300)
+    for i in range(4): pg.click(f'[data-plug="{i}"]')
+    pg.wait_for_timeout(400); pg.screenshot(path=out + '/l2.png'); pg.evaluate('__mt.passed') or bad.append('l2')
+    # 사람처럼: 블록 서랍에서 끌어다 붙이고 실행
+    pg.evaluate("__mt.open('l3');__mt.put({blocks:{languageVersion:0,blocks:[{type:'mt_start',x:30,y:30}]}})"); pg.wait_for_timeout(500)
+    pg.click('.blocklyToolboxCategory'); pg.wait_for_timeout(500); f = pg.locator('.blocklyFlyout .blocklyDraggable').first.bounding_box(); h = pg.evaluate("(()=>{const r=__mt.ws.getTopBlocks()[0].getSvgRoot().getBoundingClientRect();return {x:r.x,y:r.y,height:r.height}})()")
+    pg.screenshot(path=out + '/flyout.png'); pg.mouse.move(f['x'] + 14, f['y'] + 14); pg.mouse.down(); pg.mouse.move(f['x'] + 60, f['y'] + 80, steps=6); pg.mouse.move(h['x'] + 14, h['y'] + h['height'] + 10, steps=8); pg.mouse.up(); pg.wait_for_timeout(500)
+    pg.click('[data-a=run]'); pg.wait_for_timeout(700); pg.screenshot(path=out + '/running.png'); pg.wait_for_timeout(9000); (pg.evaluate('__mt.passed') or bad.append('drag-run')); pg.screenshot(path=out + '/drag.png')
+    # 언어 바꿔도 블록 유지 · 새로 고침 뒤 유지
+    n = pg.evaluate('__mt.ws.getAllBlocks().length'); pg.select_option('#bar select', 'zh'); pg.evaluate('__mt.ws.getAllBlocks().length') == n or bad.append('lang-keep'); pg.wait_for_timeout(300); pg.screenshot(path=out + '/zh.png')
+    pg.goto('file://' + root + '/index.html?lang=en&lesson=l3'); pg.wait_for_timeout(600); pg.evaluate('__mt.ws.getAllBlocks().length') == n or bad.append('reload-keep')
+    # 꺼진 전원 · 빈 프로그램 안내
+    pg.click('[data-a=power]'); pg.click('[data-a=run]'); pg.inner_text('#toast').startswith('The power') or bad.append('power-msg')
+    # 변수 만들기 · 자유 연습
+    pg.evaluate("__mt.open('free')"); pg.wait_for_timeout(400); pg.locator('.blocklyToolboxCategory').nth(5).click(); pg.wait_for_timeout(400); pg.locator('.blocklyFlyoutButton').first.click(); pg.fill('dialog input', 'count'); pg.click('dialog .pri'); pg.wait_for_timeout(400); pg.screenshot(path=out + '/free.png'); len(pg.evaluate('__mt.ws.getVariableMap().getAllVariables().map(v=>v.getName())')) or bad.append('var')
+    for w, h in ((390, 844), (820, 1180), (1100, 760)):
+        pg.set_viewport_size({'width': w, 'height': h}); pg.evaluate("__mt.home()"); pg.wait_for_timeout(200); pg.screenshot(path=f'{out}/home{w}.png'); o = pg.evaluate('document.documentElement.scrollWidth-innerWidth'); o > 0 and bad.append(f'overflow home {w} {o}')
+        pg.evaluate("__mt.open('s1')"); pg.wait_for_timeout(300)
+        for t in 'LBS':
+            if w <= 900: pg.click(f'#tabs [data-tab={t}]')
+            pg.wait_for_timeout(400); pg.screenshot(path=f'{out}/s1_{w}_{t}.png')
+        o = pg.evaluate('document.documentElement.scrollWidth-innerWidth'); o > 0 and bad.append(f'overflow {w} {o} ' + str(pg.evaluate("[...document.querySelectorAll('#lesson *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&getComputedStyle(e).visibility!='hidden').slice(0,6).map(e=>e.tagName+'#'+e.id+'.'+(e.className.baseVal??e.className))")))
+        pg.evaluate("__mt.open('l1')"); pg.wait_for_timeout(500); pg.screenshot(path=f'{out}/l1_{w}.png')
+    print('console:', errs[:8]); print('BAD', bad); b.close()
+sys.exit(1 if bad or errs else 0)
