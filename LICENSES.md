@@ -3,3 +3,5 @@
 - RoboTomas · miniTomas 로고와 캐릭터(brand/): ROBOTOMAS 의 자료에서 가져옴. 권리는 ROBOTOMAS 에 있음
 - 로봇 3D 모형 · 경기장 · 수업 글: RoboMakers
 - 레고 규격 부품 형상: LDraw.org Parts Library — CC BY 4.0 (라지 모터 99499: Philippe Hurbain). LEGO®는 LEGO Group의 상표이며 이 프로젝트를 후원하거나 승인하지 않았습니다
+- esptool-js — Apache License 2.0, Espressif Systems (https://github.com/espressif/esptool-js)
+- 보드 펌웨어(src/firmware.js 안의 실행 파일)에 들어간 것: Arduino core for ESP32 4.0.0 — LGPL-2.1 (https://github.com/espressif/arduino-esp32), ESP-IDF — Apache License 2.0. 소스는 firmware/miniTomasRunner, 다시 만드는 방법은 tools/firmware.sh

@@ -5,8 +5,12 @@
 
 **시험판:** https://daewonlee81-glitch.github.io/miniTomas_SIM/
 
-## 실제 로봇으로
-모든 수업의 「실제 로봇」 버튼이 블록을 ESP32(Arduino) 코드로 바꿉니다. Arduino IDE에서 보드 `ESP32 Dev Module`로 올리고, 보드의 0번 버튼을 누르면 출발합니다.
+## 실제 로봇으로 (컴퓨터의 크롬 · 엣지)
+1. 보드를 USB-C 데이터 선으로 컴퓨터에 꽂고 「로봇 연결」을 눌러 장치를 고릅니다. 목록에 없으면 USB 드라이버(CH340 등)를 설치합니다.
+2. 처음 한 번 「로봇에 설치」를 누릅니다. 보드의 기존 프로그램은 지워집니다. 설치가 안 되면 0번 버튼을 누른 채 RST 를 눌렀다 떼고 다시 합니다.
+3. 「블록 보내기」 → 「실행」. 프로그램은 보드에 저장되어 선을 빼도 0번 버튼으로 출발 · 정지합니다.
+
+휴대폰 · 태블릿 · 사파리 · 파이어폭스에서는 연결할 수 없습니다(시뮬레이터는 됩니다). 선생님용으로 Arduino 코드 변환도 남아 있습니다.
 「실제 로봇 맞추기」 수업에서 잰 거리와 각도가 모든 코드에 자동으로 들어갑니다.
 설치 없이 `index.html` 한 파일로 실행됩니다 (인터넷 없이 더블클릭 가능).
 
@@ -20,11 +24,16 @@
 | `src/i18n.js` | 한국어 · English · 繁體中文 글 |
 | `src/blocks.js` `src/view.js` `src/ui.js` | 블록 모양 · 3D · 화면 |
 | `src/robot.js` `src/robot-mesh.js` | 로봇 3D 모형: 보드·센서·배터리·배선 / 레고 규격 차체(자동 생성) |
-| `src/arduino.js` | 블록 → ESP32 코드 |
+| `firmware/miniTomasRunner/` | 보드에 넣는 실행기 펌웨어(ESP32). 고친 뒤 `tools/firmware.sh` 로 `src/firmware.js` 를 다시 만듦 |
+| `src/vm.js` `src/device.js` | 블록 → 실행기 자료 / 크롬에서 연결 · 설치 · 보내기 |
+| `manifest.webmanifest` `sw.js` | 크롬에서 앱으로 설치 |
+| `src/arduino.js` | 블록 → ESP32 Arduino 코드 |
 | `robot/` | 차체 조립 도면 `miniTomas_Robot.mpd`(LDraw) · 만드는 도구와 연결 검사 `build_robot.py` |
-| `tests/` | `engine.mjs`(답안 통과) · `ui.py`(실제 화면) · `parity.sh`(변환 코드와 시뮬레이터 비교) |
+| `tests/` | `engine.mjs`(답안 통과) · `ui.py`(실제 화면) · `parity.sh`(변환 코드와 시뮬레이터 비교) · `vm.mjs`(펌웨어 실행기와 시뮬레이터 비교) · `qemu.py` `chrome_device.py`(가상 ESP32 에서 펌웨어와 크롬 설치 전 과정) |
 
 고친 뒤: `npm i` → `npm run build` → `npm test`
+
+**펌웨어와 크롬 설치는 가상 ESP32 에서만 확인했고 실제 보드에서는 아직 시험하지 못했습니다.**
 
 ## 임시값 (실제 로봇으로 재서 고칠 것)
 속도 100 · 1초 = 직진 20cm / 회전 90°, 최고 약 51cm/s, 공 배달 문 = M3 모터.

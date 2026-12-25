@@ -30,7 +30,7 @@ with sync_playwright() as p:
         for i in range(n): pg.click(f'[data-tick="{i}"]')
         pg.wait_for_timeout(150); pg.evaluate('__mt.passed') or bad.append(l)
     c = pg.evaluate("__mt.codeOf('square')"); ('1.250f' in c and '0.900f' in c and '{ 1, -1, 1, 1 }' in c) or bad.append('calib')
-    pg.evaluate("__mt.open('m5');__mt.put(structuredClone(__mt.L.answer))"); pg.click('[data-a=real]'); pg.wait_for_timeout(300); 'for (int i1' in pg.inner_text('dialog pre') or bad.append('dialog-code'); pg.screenshot(path=out + '/real.png'); pg.click('dialog [data-a=close]')
+    pg.evaluate("__mt.open('m5');__mt.put(structuredClone(__mt.L.answer))"); pg.click('[data-a=real]'); pg.wait_for_timeout(300); 'for (int i1' in pg.locator('dialog pre').text_content() or bad.append('dialog-code'); pg.screenshot(path=out + '/real.png'); pg.click('dialog [data-a=close]')
     # 사람처럼: 블록 서랍에서 끌어다 붙이고 실행
     pg.evaluate("__mt.open('l3');__mt.put({blocks:{languageVersion:0,blocks:[{type:'mt_start',x:30,y:30}]}})"); pg.wait_for_timeout(500)
     pg.click('.blocklyToolboxCategory'); pg.wait_for_timeout(500); f = pg.locator('.blocklyFlyout .blocklyDraggable').first.bounding_box(); h = pg.evaluate("(()=>{const r=__mt.ws.getTopBlocks()[0].getSvgRoot().getBoundingClientRect();return {x:r.x,y:r.y,height:r.height}})()")
