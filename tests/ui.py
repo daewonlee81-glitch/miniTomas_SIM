@@ -22,6 +22,15 @@ with sync_playwright() as p:
     pg.evaluate("__mt.open('l2')"); pg.click('[data-plug="3"]'); pg.wait_for_timeout(300)
     for i in range(4): pg.click(f'[data-plug="{i}"]')
     pg.wait_for_timeout(400); pg.screenshot(path=out + '/l2.png'); pg.evaluate('__mt.passed') or bad.append('l2')
+    # 실제 로봇 수업: 카드 · 보정 값이 코드에 들어가는지 · 보내기 창
+    for l in ('w1', 'w2', 'w3'):
+        pg.evaluate(f"__mt.open('{l}')"); pg.wait_for_timeout(400)
+        if l == 'w2': pg.fill('[data-real=cm]', '32'); pg.fill('[data-real=deg]', '200'); pg.check('[data-real=m2r]')
+        pg.locator('[data-tick="0"]').focus(); n = pg.locator('[data-tick]').count(); pg.screenshot(path=f'{out}/{l}.png')
+        for i in range(n): pg.click(f'[data-tick="{i}"]')
+        pg.wait_for_timeout(150); pg.evaluate('__mt.passed') or bad.append(l)
+    c = pg.evaluate("__mt.codeOf('square')"); ('1.250f' in c and '0.900f' in c and '{ 1, -1, 1, 1 }' in c) or bad.append('calib')
+    pg.evaluate("__mt.open('m5');__mt.put(structuredClone(__mt.L.answer))"); pg.click('[data-a=real]'); pg.wait_for_timeout(300); 'for (int i1' in pg.inner_text('dialog pre') or bad.append('dialog-code'); pg.screenshot(path=out + '/real.png'); pg.click('dialog [data-a=close]')
     # 사람처럼: 블록 서랍에서 끌어다 붙이고 실행
     pg.evaluate("__mt.open('l3');__mt.put({blocks:{languageVersion:0,blocks:[{type:'mt_start',x:30,y:30}]}})"); pg.wait_for_timeout(500)
     pg.click('.blocklyToolboxCategory'); pg.wait_for_timeout(500); f = pg.locator('.blocklyFlyout .blocklyDraggable').first.bounding_box(); h = pg.evaluate("(()=>{const r=__mt.ws.getTopBlocks()[0].getSvgRoot().getBoundingClientRect();return {x:r.x,y:r.y,height:r.height}})()")
@@ -41,6 +50,6 @@ with sync_playwright() as p:
             if w <= 900: pg.click(f'#tabs [data-tab={t}]')
             pg.wait_for_timeout(400); pg.screenshot(path=f'{out}/s1_{w}_{t}.png')
         o = pg.evaluate('document.documentElement.scrollWidth-innerWidth'); o > 0 and bad.append(f'overflow {w} {o} ' + str(pg.evaluate("[...document.querySelectorAll('#lesson *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&getComputedStyle(e).visibility!='hidden').slice(0,6).map(e=>e.tagName+'#'+e.id+'.'+(e.className.baseVal??e.className))")))
-        pg.evaluate("__mt.open('l1')"); pg.wait_for_timeout(500); pg.screenshot(path=f'{out}/l1_{w}.png')
+        pg.evaluate("__mt.open('l1')"); pg.wait_for_timeout(500); pg.screenshot(path=f'{out}/l1_{w}.png'); pg.evaluate("__mt.open('w2')"); pg.wait_for_timeout(500); pg.screenshot(path=f'{out}/w2_{w}.png')
     print('console:', errs[:8]); print('BAD', bad); b.close()
 sys.exit(1 if bad or errs else 0)

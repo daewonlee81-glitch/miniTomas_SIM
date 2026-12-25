@@ -4,14 +4,14 @@ export const DT = 0.01;
 
 /* ── 로봇 사양: 실측값이 오면 여기만 고치면 됩니다 (지금은 모두 임시값) ── */
 export const ROBOT = {
-  len: 18, wid: 16,            // 몸 길이 · 폭
-  wheelX: 7, wheelR: 4,        // 구동 바퀴 2개 (M1 왼쪽 · M2 오른쪽): 가운데에서 거리 · 반지름
-  skidY: 6.5,                  // 앞뒤 받침 자리
+  front: 6.2, back: 7.7, wid: 18, // 바퀴 축에서 앞 · 뒤 끝까지, 폭 (robot/ 의 레고 조립 모형 치수)
+  wheelX: 7.6, wheelR: 2.8,       // 구동 바퀴 2개 (M1 왼쪽 · M2 오른쪽): 가운데에서 거리 · 반지름
+  skidY: 6.4,                  // 뒤쪽 볼 캐스터 자리
   vmax: 51,                    // 속도 255 일 때 cm/s → 속도 100 · 1초 = 20cm
   trackEff: 80 / Math.PI,      // 제자리 회전 계산 폭 → 속도 100 · 1초 = 90°
   tau: 0.06,                   // 모터가 속도를 따라가는 시간
-  lineY: 8,                    // 라인 센서: 가운데에서 앞으로
-  usY: 9, usMax: 300,          // 초음파 센서 자리 · 최대 거리
+  lineY: 5.1,                   // 라인 센서: 가운데에서 앞으로
+  usY: 6.4, usMax: 300,          // 초음파 센서 자리 · 최대 거리
 };
 const R = ROBOT, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const deg = Math.PI / 180;
@@ -51,10 +51,10 @@ export class Sim {
     this.t = 0; this.t0 = 0; this.dist = 0; this.turned = 0; this.bumps = 0; this.touch = false; this.used = new Set();
     this.visit = {}; this.said = ''; this.sensed = {}; this.done = false; this.fail = null; this.stillT = 0; this.firstMove = null; this.mem = {};
     this.trail = [[this.x, this.y]]; this.stage = 0; this.score = 0;
-    if (world.opp) { const o = world.opp; this.opp = { x: o.x, y: o.y, h: o.h, w: R.wid, d: R.len, lv: opt.level || 1, mode: 'wait', until: 3, go: 3 + this.rnd() * 0.5, dir: 1, v: 0, om: 0, out: false }; }
+    if (world.opp) { const o = world.opp; this.opp = { x: o.x, y: o.y, h: o.h, w: 16, d: 18, lv: opt.level || 1, mode: 'wait', until: 3, go: 3 + this.rnd() * 0.5, dir: 1, v: 0, om: 0, out: false }; }
     this.contact();
   }
-  body() { return { x: this.x, y: this.y, h: this.h, w: R.wid, d: R.len }; }
+  body() { const [x, y] = this.at(0, (R.front - R.back) / 2); return { x, y, h: this.h, w: R.wid, d: R.front + R.back }; }
   at(lx, fy) { const c = Math.cos(this.h), s = Math.sin(this.h); return [this.x + lx * c + fy * s, this.y + lx * s - fy * c]; }
   solids() { return this.opp && !this.opp.out ? [...this.boxes, this.opp] : this.boxes; }
   set(m, p) { const v = clamp(+p || 0, -255, 255); this.pw[m] = v; if (v) this.used.add(m); }
@@ -69,11 +69,11 @@ export class Sim {
   black() { return this.isBlack(...this.at(0, R.lineY)); }
   distance() { const [px, py] = this.at(0, R.usY); let d = R.usMax; for (const a of [-20, -10, 0, 10, 20]) { const h = this.h + a * deg; d = Math.min(d, ray(px, py, Math.sin(h), -Math.cos(h), this.solids())); } return Math.round(d * 10) / 10; }
   bumper(side) { const l = this.bl, r = this.br; return side === 'L' ? l : side === 'R' ? r : side === 'B' ? l && r : l || r; }
-  contact() { const hit = xs => xs.some(lx => { const p = this.at(lx, R.len / 2 + 0.6); return this.solids().some(b => inBox(b, p[0], p[1])); }); this.bl = hit([-7.5, -4.5, -1.5]); this.br = hit([1.5, 4.5, 7.5]); }
+  contact() { const hit = xs => xs.some(lx => { const p = this.at(lx, R.front + 0.6); return this.solids().some(b => inBox(b, p[0], p[1])); }); this.bl = hit([-7.5, -4.5, -1.5]); this.br = hit([1.5, 4.5, 7.5]); }
   still() { return Math.abs(this.sp[0]) < 0.4 && Math.abs(this.sp[1]) < 0.4; }
   zone(id, whole) { const z = this.w.zones.find(q => q.id === id); return Math.abs(this.x - z.x) <= z.w / 2 - (whole || 0) && Math.abs(this.y - z.y) <= z.h / 2 - (whole || 0); }
   onBoard(x, y) { return this.w.boards.some(b => { const l = Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1]), ux = (b[1][0] - b[0][0]) / l, uy = (b[1][1] - b[0][1]) / l, dx = x - b[0][0], dy = y - b[0][1], u = dx * ux + dy * uy, v = Math.abs(-dx * uy + dy * ux), H = this.w.bw / 2 + 0.5; return v <= H && u >= -H && u <= l + H; }); }
-  wheels() { return [[-R.wheelX, 0], [R.wheelX, 0], [0, R.skidY], [0, -R.skidY]].map(([a, b]) => this.at(a, b)); }
+  wheels() { return [[-R.wheelX, 0], [R.wheelX, 0], [0, -R.skidY]].map(([a, b]) => this.at(a, b)); }
   step() {
     if (this.fail) return;
     const k = DT / R.tau, w = this.w;
@@ -95,13 +95,13 @@ export class Sim {
     for (const z of w.zones || []) if (!this.visit[z.id] && this.zone(z.id)) this.visit[z.id] = this.t;
     // 떨어짐 · 벗어남
     if (w.boards) { if (this.wheels().some(p => !this.onBoard(p[0], p[1]))) this.fail = 'fall'; }
-    else if (w.ring) { if (this.wheels().filter(p => Math.hypot(p[0], p[1]) > w.ring).length >= 2) this.fail = 'ring'; for (const b of this.boxes) if (!b.out && Math.hypot(b.x, b.y) > w.ring) b.out = true; if (this.opp && !this.opp.out && Math.hypot(this.opp.x, this.opp.y) > w.ring) this.opp.out = true; this.boxes = this.boxes.filter(b => !b.out || (this.outBoxes = [...(this.outBoxes || []), b], false)); }
+    else if (w.ring) { if (this.wheels().filter(p => Math.hypot(p[0], p[1]) > w.ring).length >= 2 || Math.hypot(this.x, this.y) > w.ring) this.fail = 'ring'; for (const b of this.boxes) if (!b.out && Math.hypot(b.x, b.y) > w.ring) b.out = true; if (this.opp && !this.opp.out && Math.hypot(this.opp.x, this.opp.y) > w.ring) this.opp.out = true; this.boxes = this.boxes.filter(b => !b.out || (this.outBoxes = [...(this.outBoxes || []), b], false)); }
     else if (Math.abs(this.x) > w.w / 2 || Math.abs(this.y) > w.h / 2) this.fail = 'mat';
     if (w.limit && this.t > w.limit) this.fail = 'time';
     if (w.track) w.track(this);
   }
   twist(o) { // 비껴 밀면 두 로봇이 서로 맞대지는 쪽으로 돌아감
-    const q = this.opp, C = [...corners(this.body()).filter(p => inBox({ ...q, w: q.w + 1, d: q.d + 1 }, p[0], p[1])), ...corners(q).filter(p => inBox({ ...this.body(), w: R.wid + 1, d: R.len + 1 }, p[0], p[1]))];
+    const q = this.opp, C = [...corners(this.body()).filter(p => inBox({ ...q, w: q.w + 1, d: q.d + 1 }, p[0], p[1])), ...corners(q).filter(p => inBox({ ...this.body(), w: R.wid + 1, d: R.front + R.back + 1 }, p[0], p[1]))];
     if (!C.length) return; const cx = C.reduce((a, p) => a + p[0], 0) / C.length, cy = C.reduce((a, p) => a + p[1], 0) / C.length, k = 1 / 110;
     q.h += clamp(((cx - q.x) * -o[1] - (cy - q.y) * -o[0]) * k, -0.03, 0.03); this.h += clamp(((cx - this.x) * o[1] - (cy - this.y) * o[0]) * k, -0.03, 0.03);
   }
