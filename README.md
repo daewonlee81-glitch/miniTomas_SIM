@@ -12,7 +12,11 @@
 
 휴대폰 · 태블릿 · 사파리 · 파이어폭스에서는 연결할 수 없습니다(시뮬레이터는 됩니다). 선생님용으로 Arduino 코드 변환도 남아 있습니다.
 「실제 로봇 맞추기」 수업에서 잰 거리와 각도가 모든 코드에 자동으로 들어갑니다.
-설치 없이 `index.html` 한 파일로 실행됩니다 (인터넷 없이 더블클릭 가능).
+## 앱으로 설치 · 느린 기기
+첫 화면의 「앱으로 설치」를 누르면 컴퓨터 · 안드로이드는 설치 창이 뜨고, 아이폰 · 아이패드 등은 방법을 알려 줍니다. 설치한 뒤에는 인터넷 없이도 열립니다.
+화면 품질은 기기에 맞춰 자동으로 정해지고(느리면 한 단계씩 낮춤), 첫 화면 아래에서 직접 고를 수도 있습니다. WebGL2 가 없는 기기에서는 위에서 본 평면 그림으로 나옵니다.
+
+설치 없이 `index.html` 한 파일로도 실행됩니다 (인터넷 없이 더블클릭 가능).
 
 바로 가기: `?lang=ko|en|zh` (언어), `?lesson=r2` (수업)
 
@@ -23,13 +27,13 @@
 | `src/lessons.js` | 수업별 경기장 · 통과 조건 · 쓰는 블록 · 예시 답안 |
 | `src/i18n.js` | 한국어 · English · 繁體中文 글 |
 | `src/blocks.js` `src/view.js` `src/ui.js` | 블록 모양 · 3D · 화면 |
-| `src/robot.js` `src/robot-mesh.js` | 로봇 3D 모형: 보드·센서·배터리·배선 / 레고 규격 차체(자동 생성) |
+| `src/robot.js` `src/robot-geo.js` | 로봇 3D 모형: 보드·센서·배터리·배선 / 레고 규격 차체(자동 생성: `robot/lod.mjs`, 원본 `robot/robot-mesh.js`) |
 | `firmware/miniTomasRunner/` | 보드에 넣는 실행기 펌웨어(ESP32). 고친 뒤 `tools/firmware.sh` 로 `src/firmware.js` 를 다시 만듦 |
 | `src/vm.js` `src/device.js` | 블록 → 실행기 자료 / 크롬에서 연결 · 설치 · 보내기 |
 | `manifest.webmanifest` `sw.js` | 크롬에서 앱으로 설치 |
 | `src/arduino.js` | 블록 → ESP32 Arduino 코드 |
 | `robot/` | 차체 조립 도면 `miniTomas_Robot.mpd`(LDraw) · 만드는 도구와 연결 검사 `build_robot.py` |
-| `tests/` | `engine.mjs`(답안 통과) · `ui.py`(실제 화면) · `parity.sh`(변환 코드와 시뮬레이터 비교) · `vm.mjs`(펌웨어 실행기와 시뮬레이터 비교) · `qemu.py` `chrome_device.py`(가상 ESP32 에서 펌웨어와 크롬 설치 전 과정) |
+| `tests/` | `engine.mjs`(답안 통과) · `ui.py`(실제 화면) · `pwa.py`(앱 설치 · 인터넷 없이 · 화면 품질) · `parity.sh`(변환 코드와 시뮬레이터 비교) · `vm.mjs`(펌웨어 실행기와 시뮬레이터 비교) · `qemu.py` `chrome_device.py`(가상 ESP32 에서 펌웨어와 크롬 설치 전 과정) |
 
 고친 뒤: `npm i` → `npm run build` → `npm test`
 

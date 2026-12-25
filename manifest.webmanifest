@@ -1,1 +1,14 @@
-{"name":"miniTomas Simulator","short_name":"miniTomas","start_url":"./","scope":"./","display":"standalone","background_color":"#ffffff","theme_color":"#1b365d","icons":[{"src":"brand/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"brand/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"brand/icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
+{
+  "id": "./", "name": "miniTomas Simulator", "short_name": "miniTomas", "lang": "ko", "description": "블록으로 배우는 미니토마스 로봇: 전원 켜기부터 로보레이브 도전까지. Learn robotics with blocks, from the simulator to the real robot.",
+  "start_url": "./", "scope": "./", "display": "standalone", "orientation": "any", "background_color": "#ffffff", "theme_color": "#1b365d", "categories": ["education"],
+  "icons": [
+    { "src": "brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "자유 연습 · Free practice", "short_name": "자유 연습", "url": "./?lesson=free", "icons": [{ "src": "brand/icon-192.png", "sizes": "192x192" }] }],
+  "screenshots": [
+    { "src": "brand/shot-wide.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "miniTomas" },
+    { "src": "brand/shot-phone.jpg", "sizes": "540x960", "type": "image/jpeg", "form_factor": "narrow", "label": "miniTomas" }
+  ]
+}

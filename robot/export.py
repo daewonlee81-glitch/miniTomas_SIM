@@ -1,4 +1,4 @@
-# parts.json → miniTomas_Robot.mpd (LDraw) + ../src/robot-mesh.js (시뮬레이터용)
+# parts.json → miniTomas_Robot.mpd (LDraw) + robot-mesh.js (시뮬레이터용)
 import json, zlib, base64, numpy as np, collections, re, ldraw_lib as ld
 P = json.load(open('parts.json')); COL = {}
 for l in ld.B['ldconfig.ldr'].splitlines():
@@ -39,7 +39,7 @@ for id in sorted({a['id'] for a in P}):
 inst = [[a['id'], a['c'], a['g'], a['s'], *a['p'], *np.array(a['R']).reshape(-1).round(4).tolist()] for a in P]
 cs = {a['c'] for a in P} | {g[0] for v in parts.values() for g in v}
 z = base64.b64encode(zlib.compress(bytes(buf), 9)).decode()
-open('../src/robot-mesh.js', 'w').write('// 자동 생성: robot/export.py — LDraw.org Parts Library (CC BY 4.0) 부품으로 조립한 미니토마스 기본 주행 로봇\nexport const MESH = ' + json.dumps(dict(col={c: '#%06x' % COL.get(c, 0x888888) for c in cs if c != 16}, parts=parts, inst=inst), separators=(',', ':')) + ';\nexport const BIN = "' + z + '";\n')
+open('robot-mesh.js', 'w').write('// 자동 생성: robot/export.py — LDraw.org Parts Library (CC BY 4.0) 부품으로 조립한 미니토마스 기본 주행 로봇\nexport const MESH = ' + json.dumps(dict(col={c: '#%06x' % COL.get(c, 0x888888) for c in cs if c != 16}, parts=parts, inst=inst), separators=(',', ':')) + ';\nexport const BIN = "' + z + '";\n')
 print('삼각형', total, 'KB', len(z) // 1024, '색', {c: '#%06x' % COL.get(c, 0) for c in cs})
 f = lambda v: ('%.4f' % v).rstrip('0').rstrip('.') if abs(v) > 1e-9 else '0'
 o = ['0 FILE miniTomas_Robot.ldr', '0 miniTomas Robot (RoboMakers)', '0 Name: miniTomas_Robot.ldr', '0 Author: RoboMakers', '0 // 보드·배터리·센서는 레고 규격 부품이 아니어서 이 도면에는 없음']

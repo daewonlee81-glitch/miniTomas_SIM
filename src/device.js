@@ -25,6 +25,7 @@ export const bot = {
     const d = new TextDecoder(); let b = ''; try { for (;;) { const { value, done } = await rd.read(); if (done) break; b += d.decode(value, { stream: true }); let i; while ((i = b.indexOf('\n')) >= 0) { this.got(b.slice(0, i).trim()); b = b.slice(i + 1); } if (b.length > 4000) b = ''; } } catch { if (this.state !== 'install') this.lost(); }
   },
   got(s) {
+    this.heard = Date.now(); if (/^miniTomas \d/.test(s)) this.hi = 1;
     let m; if ((m = s.match(/^V (\d+) ([01]) ([01]) ([01])$/))) { this.live = { cm: +m[1], black: m[2] === '1', l: m[3] === '1', r: m[4] === '1' }; return this.onchange('live'); }
     if (s.startsWith('SAY ')) { this.said = s.slice(4); return this.onchange('live'); } if (s === 'RUN') { this.running = true; this.onchange('live'); } if (s === 'END' || s === 'OK X') { this.running = false; this.onchange('live'); }
     if (this.wait?.re.test(s)) { const w = this.wait; this.wait = null; clearTimeout(w.t); w.ok(s); }
@@ -35,7 +36,9 @@ export const bot = {
     const p = re && new Promise((ok, no) => { this.wait = { re, ok, t: setTimeout(() => { this.wait = null; no(new Error('timeout')); }, ms + s.length / 8) }; }); p?.catch(() => {});
     const u = new TextEncoder().encode(s + '\n'); for (let i = 0; i < u.length; i += 64) { await this.writer.write(u.slice(i, i + 64)); if (u.length > 64) await sleep(6); } return p;
   },
-  async greet() { for (let i = 0; i < 6; i++) try { const m = (await this.cmd('H', /^miniTomas \d+ \d+/, 500)).match(/^miniTomas (\d+)/); return this.set(+m[1] < VERSION ? 'old' : 'ready'); } catch (e) { if (e.message !== 'timeout') throw e; } this.set('new'); },
+  // 켜지는 중인 보드에 말을 걸지 않게: 보드가 인사하거나 ms 동안 조용할 때까지 기다림
+  async calm(ms, max) { const t0 = Date.now(); this.heard = this.hi = 0; while (!this.hi && Date.now() - Math.max(t0, this.heard) < ms && Date.now() - t0 < max) await sleep(50); },
+  async greet(n = 6, calm = 400, max = 4000) { await this.calm(calm, max); for (let i = 0; i < n; i++) try { const m = (await this.cmd('H', /^miniTomas \d+ \d+/, 500)).match(/^miniTomas (\d+)/); return this.set(+m[1] < VERSION ? 'old' : 'ready'); } catch (e) { if (e.message !== 'timeout') throw e; } this.set('new'); },
   async send(json, cfg) { const r = await this.cmd(line(json, cfg), /^(OK P|ERR .*)$/, 4000); if (r !== 'OK P') throw new Error(r); },
   async config(cfg) { const r = await this.cmd(config(cfg), /^(OK C|ERR .*)$/, 2000); if (r !== 'OK C') throw new Error(r); },
   async run() { this.said = ''; const r = await this.cmd('R', /^RUN|^ERR/); if (r !== 'RUN') throw new Error(r); }, stop() { return this.cmd('X', /^OK X/); }, stream(on) { if (!on) this.live = null; return this.cmd(on ? 'S1' : 'S0', /^OK S/); },
@@ -58,7 +61,7 @@ export const bot = {
           await ld.after('hard_reset'); await tr.disconnect(); tr = null; break;
         } catch (e) { log.push(`[${baudrate}${direct ? ' direct' : ''}] ${e.message}`); try { await tr?.disconnect(); } catch { /* */ } tr = null; if (!found || e.final || w === ways.length - 1) throw e; await sleep(300); }
       }
-      await sleep(300); this.set('busy'); await this.open(); await this.greet(); if (this.state !== 'ready') throw new Error('no answer');
+      await sleep(300); this.set('busy'); await this.open(); await this.greet(12, 6000, 12000); if (this.state !== 'ready') throw new Error('no answer');
     } catch (e) { console.info('install:', e.message, this.log?.slice(-8).join(' / ')); this.state = 'install'; await this.release(); this.port = null; this.pickNext = true; this.set('off'); throw e; }
   },
 };
