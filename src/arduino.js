@@ -1,4 +1,11 @@
 // arduino.js — 블록(JSON) → 미니토마스 보드(ESP32)용 Arduino C++ 코드
+/* 센서를 꽂을 수 있는 번호. 뺀 것: 0·2·4(보드 버튼), 1·3(USB), 6~11(보드 내부 메모리), 12~19(모터). Trig 는 신호를 내보내야 해서 34 이상(입력 전용)은 안 됨 */
+const OUT = [5, 21, 22, 23, 25, 26, 27, 32, 33], IN = [...OUT, 34, 35, 36, 39]; export const PINS = { trig: OUT, echo: IN, line: IN, bl: IN, br: IN };
+export function cleanReal(r) { // 저장된 설정에서 알맞은 값만 남김
+  const o = {}; if (!r || typeof r !== 'object') return o;
+  for (const k in REAL) { const v = r[k]; if (typeof REAL[k] === 'boolean' ? typeof v === 'boolean' : Number.isInteger(v) && (PINS[k] ? PINS[k].includes(v) : k === 'cm' ? v >= 5 && v <= 200 : v >= 20 && v <= 900)) o[k] = v; }
+  const p = Object.keys(PINS); if (new Set(p.map(k => o[k] ?? REAL[k])).size < p.length) p.forEach(k => delete o[k]); return o;
+}
 export const REAL = { m1r: false, m2r: false, cm: 40, deg: 180, trig: 26, echo: 25, line: 33, bl: 32, br: 27, blackHigh: true, pressLow: true };
 const MP = [[12, 13], [14, 15], [16, 17], [18, 19]]; // 보드에 인쇄된 모터 핀
 const k3 = v => (Math.round(v * 1000) / 1000).toFixed(3) + 'f';

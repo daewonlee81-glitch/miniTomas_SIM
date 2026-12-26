@@ -5,12 +5,15 @@ import { LESSONS, FREE, FREE_FIELDS } from './lessons.js';
 import { LANGS, HTML_LANG, UI, UNIT, LES, PARTS, POWER } from './i18n.js';
 import { makeView } from './view.js';
 import { bot } from './device.js';
-import { toArduino, sensorCheck, MEASURE, REAL } from './arduino.js';
+import { toArduino, sensorCheck, MEASURE, REAL, PINS, cleanReal } from './arduino.js';
 const KEY = 'minitomas.v1', $ = q => document.querySelector(q), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let S = { lang: null, done: {}, prog: {}, last: null, real: {} }; try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* 저장 못 하는 곳 */ }
+let S = { lang: null, done: {}, prog: {}, last: null, real: {} }; try { // 저장된 값은 깨졌거나 바뀌었을 수 있으니 알맞은 것만 씀
+  const o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}, obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, lv = x => [0, 1, 2].includes(x) ? x : undefined;
+  S = { lang: typeof o.lang === 'string' ? o.lang : null, done: obj(o.done), prog: obj(o.prog), last: typeof o.last === 'string' ? o.last : null, real: cleanReal(o.real), q: lv(o.q), auto: lv(o.auto) };
+} catch { /* 저장 못 하는 곳 */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* 무시 */ } };
-const q = new URLSearchParams(location.search).get('lang'); if (UI[q]) S.lang = q;
-if (!UI[S.lang]) { const n = (navigator.language || 'en').toLowerCase(); S.lang = n.startsWith('ko') ? 'ko' : n.startsWith('zh') ? 'zh' : 'en'; }
+const q = new URLSearchParams(location.search).get('lang'); if (Object.hasOwn(UI, q)) S.lang = q;
+if (!Object.hasOwn(UI, S.lang)) { const n = (navigator.language || 'en').toLowerCase(); S.lang = n.startsWith('ko') ? 'ko' : n.startsWith('zh') ? 'zh' : 'en'; }
 let T, ws, view, L = null, sim, prog = null, ok = [], running = false, passed = false, power = true, speed = 1, wob = false, level = 1, field = 'm5', seed = 1, found = new Set(), plug = 0, picked = null, loading = false;
 
 /* ── 대화 상자 ── */
@@ -44,12 +47,14 @@ function open(id) {
   if (L) keep(); stop(); L = id === 'free' ? FREE : LESSONS.find(l => l.id === id); if (!L) return home(); document.body.dataset.page = 'lesson'; document.body.dataset.kind = L.kind || 'code'; document.body.dataset.tab = L.kind ? 'S' : 'L';
   S.last = id; save(); passed = false; found.clear(); tk.clear(); plug = 0; picked = null; power = L.kind !== 'power'; level = 1; if (!view) { view = makeView($('#stage'), { level: S.q ?? 'auto', last: S.auto }); view.onmode = panel2; view.onlevel = k => { S.auto = k; save(); }; addEventListener('resize', () => Blockly.svgResize(ws)); requestAnimationFrame(loop); }
   view.close = !!L.kind; view.onpick = L.kind === 'parts' ? pick : null; view.mark(null); view.mode = L.kind ? 'O' : L.rave || L.free ? 'T' : 'F'; if (L.kind) { view.mode = 'F'; }
-  if (!ws) ws = inject(); texts(); if (!L.kind) { ws.updateToolbox(toolbox(S.lang, L)); put(S.prog[id] || build([])); setTimeout(() => { Blockly.svgResize(ws); ws.scroll(20, 20); }, 0); } place(true); document.title = (L.free ? T.free : LES[S.lang][id][0]) + ' · ' + T.app; if (L.kind) setTimeout(() => { view.mode = 'O'; panel2(); }, 60);
+  if (!ws) ws = inject(); texts(); if (!L.kind) { ws.updateToolbox(toolbox(S.lang, L)); restore(id); setTimeout(() => { Blockly.svgResize(ws); ws.scroll(20, 20); }, 0); } place(true); document.title = (L.free ? T.free : LES[S.lang][id][0]) + ' · ' + T.app; if (L.kind) setTimeout(() => { view.mode = 'O'; panel2(); }, 60);
 }
 function inject() { const w = Blockly.inject('blocks', { renderer: 'zelos', theme, toolbox: { kind: 'categoryToolbox', contents: [] }, sounds: false, trashcan: false, media: 'data:,', zoom: { controls: false, wheel: true, startScale: .82, minScale: .4, maxScale: 1.6, pinch: true }, move: { scrollbars: true, drag: true, wheel: false }, grid: { spacing: 28, length: 2, colour: '#dbe1e4', snap: false } }); w.addChangeListener(e => { if (!e.isUiEvent && !loading) { clearTimeout(w._k); w._k = setTimeout(keep, 500); } }); return w; }
 const json = () => Blockly.serialization.workspaces.save(ws);
 function keep() { if (L && !L.kind && ws) { S.prog[L.id] = json(); save(); } }
 function put(j) { loading = true; Blockly.Events.disable(); try { Blockly.serialization.workspaces.load(j, ws); } finally { Blockly.Events.enable(); loading = false; } const s = ws.getTopBlocks().find(b => b.type === 'mt_start'); s?.setDeletable(false); ws.refreshToolboxSelection?.(); }
+const good = () => ws.getTopBlocks().some(b => b.type === 'mt_start');
+function restore(id) { const p = S.prog[id]; if (p) try { put(p); if (good()) return; } catch { /* 아래에서 새로 시작 */ } put(build([])); if (p) { delete S.prog[id]; save(); toast(T.broken); } }
 function texts() {
   const t = L.free ? null : LES[S.lang][L.id], i = LESSONS.indexOf(L);
   $('#bar').innerHTML = `<button data-a="home" class="ico" aria-label="${T.home}">☰<span>${T.home}</span></button><span class="logo" role="img" aria-label="RoboTomas"></span><b class="tt">${L.free ? T.free : `<i>${L.u + 1}</i> ${esc(t[0])}`}</b><nav>${L.free ? '' : `<button data-a="prev" ${i ? '' : 'disabled'}>‹ ${T.prev}</button><button data-a="next" ${i < LESSONS.length - 1 ? '' : 'disabled'}>${T.next} ›</button>`}</nav>${langSel()}`;
@@ -83,7 +88,7 @@ async function robot(a, k) { msg = ''; try {
   else if (a === 'send') { try { const [j, c] = progOf(k); if (new Program(j, sim).empty) { toast(T.noblock); msg = T.noblock; } else { if (bot.live) await bot.stream(0); await bot.send(j, c); msg = T.b_sent; } } catch { msg = T.b_sendfail; } }
   else if (a === 'run') await bot.run(); else if (a === 'stop') await bot.stop(); else if (a === 'sens') { if (bot.live) await bot.stream(0); else { await bot.config(cfg()); await bot.stream(1); } } } catch (e) { msg = e.message === 'ERR EMPTY' ? T.b_empty : T.b_fail; } drawLink(); }
 const codeBtns = k => `<div class="row"><button class="pri" data-copy="${k}">${T.copy}</button><button data-down="${k}">${T.down}</button></div>`;
-const num = (k, a, b) => `<label class="f"><span>${T['c_' + k] || T['p_' + k]}</span><input type="number" inputmode="numeric" min="${a}" max="${b}" data-real="${k}" value="${cfg()[k]}"></label>`, chk = k => `<label class="ck"><input type="checkbox" data-real="${k}" ${cfg()[k] !== REAL[k] ? 'checked' : ''}>${T['c_' + k]}</label>`;
+const num = (k, a, b) => `<label class="f"><span>${T['c_' + k] || T['p_' + k]}</span><input type="number" inputmode="numeric" min="${a}" max="${b}" data-real="${k}" value="${esc(cfg()[k])}"></label>`, chk = k => `<label class="ck"><input type="checkbox" data-real="${k}" ${cfg()[k] !== REAL[k] ? 'checked' : ''}>${T['c_' + k]}</label>`;
 const pinTable = m => `<p class="note">${T.pinD}</p>${m ? `<p class="pm"><span>${T.p_m1}</span><b>12 · 13</b></p><p class="pm"><span>${T.p_m2}</span><b>14 · 15</b></p>` : ''}${['trig', 'echo', 'line', 'bl', 'br'].map(k => num(k, 0, 39)).join('')}`;
 function realPart(id, i) { return { w10: '', w11: link('setup'), w12: link('first'), w20: link('move') + num('cm', 5, 200) + chk('m1r') + chk('m2r'), w21: link('turn') + num('deg', 20, 900), w22: link('square'), w30: pinTable(), w31: link('sensor'), w32: chk('blackHigh') + chk('pressLow') }[id + i] || ''; }
 function realDialog() { keep(); const d = document.createElement('dialog'); d.className = 'real'; d.innerHTML = `<h2>${T.realT}</h2><p>${T.realD}</p>${link('mine')}<details><summary>${T.pins}</summary>${pinTable(1)}</details><details><summary>${T.set}</summary>${num('cm', 5, 200)}${num('deg', 20, 900)}${['m1r', 'm2r', 'blackHigh', 'pressLow'].map(chk).join('')}</details><details><summary>${T.ide}</summary><ol>${T.realS.map(x => `<li>${x}</li>`).join('')}</ol>${codeBtns('mine')}<pre tabindex="0"></pre><p class="note">${T.adult}</p></details><p class="note">${T.safeR}</p><div class="row end"><button data-a="close">${T.close}</button></div>`; const c = () => { d.querySelector('pre').textContent = codeOf('mine'); }; c(); d.addEventListener('change', () => setTimeout(c)); d.onclose = () => d.remove(); document.body.append(d); msg = ''; drawLink(); d.showModal(); }
@@ -115,7 +120,7 @@ function loop(now) {
 function tick() { if (!sim.done) prog.tick(); sim.step(); check(); if (!running) return; if (sim.fail) { stop(); toast(T['f_' + sim.fail]); } else if (sim.done && sim.stillT > .5) { stop(); if (!L.free) toast(T.end); } }
 /* ── 파일 ── */
 const download = () => saveFile(`minitomas-${L.id}.json`, JSON.stringify({ app: 'minitomas-sim', v: 1, lesson: L.id, program: json() }), 'application/json');
-function upload() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => { const old = json(); try { const d = JSON.parse(await i.files[0].text()); if (d.app !== 'minitomas-sim' || !d.program) throw 0; put(d.program); if (!ws.getTopBlocks().some(b => b.type === 'mt_start')) throw 0; keep(); } catch { put(old); toast(T.badfile); } }; i.click(); }
+function upload() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => { const old = json(); try { const d = JSON.parse(await i.files[0].text()); if (d.app !== 'minitomas-sim' || !d.program) throw 0; put(d.program); if (!good()) throw 0; keep(); } catch { put(old); toast(T.badfile); } }; i.click(); }
 function tab(k) { document.body.dataset.tab = k; requestAnimationFrame(() => { Blockly.svgResize(ws); view?.size(); }); }
 function lang(k) { keep(); const p = L && !L.kind ? json() : null; S.lang = k; save(); T = UI[k]; document.documentElement.lang = HTML_LANG[k]; if (ws) Blockly.hideChaff(); define(k); if (!L) return home(); texts(); if (p) { ws.updateToolbox(toolbox(k, L)); put(p); } hud(); if (passed) { const w = passed; passed = false; win(); passed = w; } document.title = (L.free ? T.free : LES[k][L.id][0]) + ' · ' + T.app; }
 const step = d => { const i = LESSONS.indexOf(L) + d; if (LESSONS[i]) open(LESSONS[i].id); };
@@ -125,7 +130,12 @@ const act = {
   power: () => { power = !power; if (!power) stop(); panel2(); }, reset: async () => { if (await ask(T.resetQ, { yes: T.yes, no: T.no })) { put(build([])); keep(); } }, answer: async () => { if (await ask(T.answerQ, { yes: T.yes, no: T.no })) { stop(); put(structuredClone(L.answer)); keep(); tab('B'); } },
 };
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.go) open(d.go); else if (d.a) act[d.a]?.(); else if (d.tab) tab(d.tab); else if (d.sp) { speed = +d.sp; if (speed > 1) light(null); panel2(); } else if (d.v) { view.setMode(d.v); panel2(); } else if (d.lv) { level = +d.lv; place(true); } else if (d.part) pick(d.part); else if (d.plug) doPlug(+d.plug); else if (d.b) robot(d.b, b.closest('.link').dataset.k); else if (d.copy) copyCode(d.copy, b); else if (d.down) saveFile(`minitomas_${d.down === 'mine' ? L.id : d.down}.ino`, codeOf(d.down), 'text/plain'); else if (d.tick) { const i = +d.tick; tk.has(i) ? tk.delete(i) : tk.add(i); if (tk.size === T[L.id].length) sim.realDone = true; panel(); check(); } });
-document.addEventListener('change', e => { const k = e.target.dataset?.real; if (k) { const t = e.target; if (t.type === 'checkbox') S.real[k] = t.checked ? !REAL[k] : REAL[k]; else { const v = Math.round(+t.value); S.real[k] = v >= +t.min && v <= +t.max ? v : cfg()[k]; t.value = S.real[k]; } save(); return bot.state === 'ready' && bot.live ? bot.config(cfg()).catch(() => { msg = T.b_sendfail; drawLink(); }) : undefined; }
+function setPin(k, t) { // 쓸 수 없는 번호는 막고, 다른 센서가 쓰는 번호면 서로 바꿈
+  const v = +t.value, c = cfg(), o = Object.keys(PINS).find(x => x !== k && c[x] === v), l = t.closest('label'); let m = '';
+  if (!PINS[k].includes(v) || o && !PINS[o].includes(c[k])) m = T.pinBad.replace('%s', PINS[k].join(', ')); else { S.real[k] = v; if (o) { S.real[o] = c[k]; m = T.pinSwap.replace('%s', T['p_' + o]).replace('%n', c[k]); } }
+  for (const i of document.querySelectorAll('input[data-real]')) if (PINS[i.dataset.real]) i.value = cfg()[i.dataset.real]; if (l.nextElementSibling?.className === 'pe') l.nextElementSibling.remove(); if (m) { const p = document.createElement('p'); p.className = 'pe'; p.role = 'alert'; p.textContent = m; l.after(p); }
+}
+document.addEventListener('change', e => { const k = e.target.dataset?.real; if (k) { const t = e.target; if (t.type === 'checkbox') S.real[k] = t.checked ? !REAL[k] : REAL[k]; else if (PINS[k]) setPin(k, t); else { const v = Math.round(+t.value); S.real[k] = v >= +t.min && v <= +t.max ? v : cfg()[k]; t.value = S.real[k]; } save(); return bot.state === 'ready' && bot.live ? bot.config(cfg()).catch(() => { msg = T.b_sendfail; drawLink(); }) : undefined; }
   const a = e.target.dataset?.a; if (a === 'lang') lang(e.target.value); else if (a === 'wob') { wob = e.target.checked; place(false); } else if (a === 'q') { const v = e.target.value; S.q = v === 'auto' ? undefined : +v; S.auto = undefined; save(); view?.quality(S.q ?? 'auto'); } else if (a === 'field') { field = e.target.value; place(true); } });
 addEventListener('beforeunload', keep);
 T = UI[S.lang]; document.documentElement.lang = HTML_LANG[S.lang]; define(S.lang); home(); const go = new URLSearchParams(location.search).get('lesson'); if (go) open(go);

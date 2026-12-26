@@ -33,7 +33,7 @@
 | `manifest.webmanifest` `sw.js` | 크롬에서 앱으로 설치 |
 | `src/arduino.js` | 블록 → ESP32 Arduino 코드 |
 | `robot/` | 차체 조립 도면 `miniTomas_Robot.mpd`(LDraw) · 만드는 도구와 연결 검사 `build_robot.py` |
-| `tests/` | `engine.mjs`(답안 통과) · `ui.py`(실제 화면) · `pwa.py`(앱 설치 · 인터넷 없이 · 화면 품질) · `parity.sh`(변환 코드와 시뮬레이터 비교) · `vm.mjs`(펌웨어 실행기와 시뮬레이터 비교) · `qemu.py` `chrome_device.py`(가상 ESP32 에서 펌웨어와 크롬 설치 전 과정) |
+| `tests/` | `engine.mjs`(답안 통과) · `ui.py`(실제 화면) · `security.py`(조작된 주소 · 저장값 · 파일 · 핀 번호) · `pwa.py`(앱 설치 · 인터넷 없이 · 화면 품질) · `parity.sh`(변환 코드와 시뮬레이터 비교) · `vm.mjs`(펌웨어 실행기와 시뮬레이터 비교) · `qemu.py` `chrome_device.py`(가상 ESP32 에서 펌웨어와 크롬 설치 전 과정) |
 
 고친 뒤: `npm i` → `npm run build` → `npm test`
 
