@@ -13,6 +13,10 @@ export const ROBOT = {
   lineY: 5.1,                   // 라인 센서: 가운데에서 앞으로
   usY: 6.4, usMax: 300,          // 초음파 센서 자리 · 최대 거리
 };
+/* 실제 조건 흉내: 물리엔진이 아니라 속도에 곱하는 간단한 계산. 숫자는 차이를 보여 주려고 정한 값(실측 아님)
+   roll 바퀴가 돈 만큼 나아가는 비율 · turn 회전 비율 · grip 바닥이 잡아 주는 힘(cm/s², 0 = 미끄러지지 않음) */
+export const BATT = { full: 1, mid: 0.9, low: 0.75 };
+export const FLOOR = { mat: { roll: 1, turn: 1, grip: 0 }, slip: { roll: 0.95, turn: 1, grip: 70 }, carpet: { roll: 0.85, turn: 0.85, grip: 0 } };
 const R = ROBOT, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const deg = Math.PI / 180;
 export function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -46,7 +50,7 @@ export class Sim {
     this.w = world; this.opt = opt; this.rnd = rng(opt.seed || 7);
     const s = world.start; this.x = s.x; this.y = s.y; this.h = s.h || 0;
     this.pw = [0, 0, 0, 0]; this.sp = [0, 0, 0, 0]; this.spin = [0, 0, 0, 0];
-    this.gain = [0, 0, 0, 0].map(() => opt.wobble ? 0.985 + this.rnd() * 0.03 : 1);
+    this.gain = [0, 0, 0, 0].map(() => (opt.wobble ? 0.985 + this.rnd() * 0.03 : 1) * (BATT[opt.batt] || 1)); this.floor = FLOOR[opt.floor] || FLOOR.mat; this.gs = [0, 0]; // gs: 바퀴가 아니라 실제로 땅을 지나는 속도
     this.boxes = (world.boxes || []).map(b => ({ ...b }));
     this.t = 0; this.t0 = 0; this.dist = 0; this.turned = 0; this.bumps = 0; this.touch = false; this.used = new Set();
     this.visit = {}; this.said = ''; this.sensed = {}; this.done = false; this.fail = null; this.stillT = 0; this.firstMove = null; this.mem = {};
@@ -70,7 +74,7 @@ export class Sim {
   distance() { const [px, py] = this.at(0, R.usY); let d = R.usMax; for (const a of [-20, -10, 0, 10, 20]) { const h = this.h + a * deg; d = Math.min(d, ray(px, py, Math.sin(h), -Math.cos(h), this.solids())); } return Math.round(d * 10) / 10; }
   bumper(side) { const l = this.bl, r = this.br; return side === 'L' ? l : side === 'R' ? r : side === 'B' ? l && r : l || r; }
   contact() { const hit = xs => xs.some(lx => { const p = this.at(lx, R.front + 0.6); return this.solids().some(b => inBox(b, p[0], p[1])); }); this.bl = hit([-7.5, -4.5, -1.5]); this.br = hit([1.5, 4.5, 7.5]); }
-  still() { return Math.abs(this.sp[0]) < 0.4 && Math.abs(this.sp[1]) < 0.4; }
+  still() { return Math.abs(this.sp[0]) < 0.4 && Math.abs(this.sp[1]) < 0.4 && Math.abs(this.gs[0]) < 0.4 && Math.abs(this.gs[1]) < 0.4; }
   zone(id, whole) { const z = this.w.zones.find(q => q.id === id); return Math.abs(this.x - z.x) <= z.w / 2 - (whole || 0) && Math.abs(this.y - z.y) <= z.h / 2 - (whole || 0); }
   onBoard(x, y) { return this.w.boards.some(b => { const l = Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1]), ux = (b[1][0] - b[0][0]) / l, uy = (b[1][1] - b[0][1]) / l, dx = x - b[0][0], dy = y - b[0][1], u = dx * ux + dy * uy, v = Math.abs(-dx * uy + dy * ux), H = this.w.bw / 2 + 0.5; return v <= H && u >= -H && u <= l + H; }); }
   wheels() { return [[-R.wheelX, 0], [R.wheelX, 0], [0, -R.skidY]].map(([a, b]) => this.at(a, b)); }
@@ -78,7 +82,8 @@ export class Sim {
     if (this.fail) return;
     const k = DT / R.tau, w = this.w;
     for (let i = 0; i < 4; i++) { const v = this.pw[i] / 255 * R.vmax * this.gain[i]; this.sp[i] += (v - this.sp[i]) * Math.min(1, k); this.spin[i] += this.sp[i] / R.wheelR * DT; }
-    const l = this.sp[0], r = this.sp[1], v = (l + r) / 2, om = (l - r) / R.trackEff;
+    const F = this.floor; for (let i = 0; i < 2; i++) { const g = this.sp[i] * F.roll; this.gs[i] = F.grip ? this.gs[i] + clamp(g - this.gs[i], -F.grip * DT, F.grip * DT) : g; }
+    const l = this.gs[0], r = this.gs[1], v = (l + r) / 2, om = (l - r) / R.trackEff * F.turn;
     const ox = this.x, oy = this.y;
     this.h += om * DT / 2; this.x += Math.sin(this.h) * v * DT; this.y -= Math.cos(this.h) * v * DT; this.h += om * DT / 2;
     this.t += DT; this.turned += Math.abs(om) * DT; this.spinNow = om;

@@ -23,6 +23,10 @@ with sync_playwright() as p:
     for i in range(4): pg.click(f'[data-plug="{i}"]')
     pg.wait_for_timeout(400); pg.screenshot(path=out + '/l2.png'); pg.evaluate('__mt.passed') or bad.append('l2')
     # 실제 로봇 수업: 카드 · 보정 값이 코드에 들어가는지 · 보내기 창
+    # 배터리 · 바닥 조건과 「실제 로봇과 다름」 안내
+    pg.evaluate("__mt.home()"); pg.locator('#home .warn').is_visible() or bad.append('첫 화면 안내'); pg.click('#home .warn button'); '물리엔진은 들어 있지 않아요' in pg.inner_text('dialog') or bad.append('안내 창'); pg.screenshot(path=f'{out}/phys.png'); pg.click('dialog [data-x]'); pg.evaluate("__mt.open('m1')"); pg.locator('#phys').is_visible() or bad.append('수업 안내')
+    far = lambda: pg.evaluate("(__mt.put(structuredClone(__mt.L.answer)),__mt.run(),__mt.fast(),Math.round(__mt.sim.dist))"); a = far(); pg.select_option('[data-a=batt]', 'low'); b1 = far(); pg.select_option('[data-a=floor]', 'carpet'); b2 = far(); pg.screenshot(path=f'{out}/env.png'); (a == 60 and b1 == 45 and b2 == 38) or bad.append(f'조건 {a} {b1} {b2}')
+    pg.evaluate("__mt.open('sr')"); pg.evaluate("[__mt.sim.opt.batt,__mt.sim.opt.floor]") == [None, None] or bad.append('sr 조건'); pg.evaluate("__mt.open('m1')"); pg.select_option('[data-a=batt]', 'full'); pg.select_option('[data-a=floor]', 'mat')
     # Sim2Real: 시뮬레이터 60cm → 진짜처럼 40cm → 까닭 3개 → 속도 맞추기 → 다음은 실제 로봇
     pg.evaluate("__mt.open('sr')"); sr = lambda k: (pg.click(f'[data-sr="{k}"]'), any((pg.wait_for_timeout(100), pg.locator('[data-sr][disabled]').count() == 0)[1] for _ in range(400)) or bad.append('sr 멈춤 ' + k))
     sr('0'); sr('1'); [pg.click(f'[data-why="{i}"]') for i in (2, 0, 1)]; pg.locator('[data-sr="150"]').count() == 0 or bad.append('sr 까닭 전에 열림'); pg.click('[data-why="3"]'); sr('110'); pg.locator('[data-sr=end]').count() == 0 or bad.append('sr 맞추기 전에 열림'); sr('150')
