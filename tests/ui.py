@@ -23,6 +23,10 @@ with sync_playwright() as p:
     for i in range(4): pg.click(f'[data-plug="{i}"]')
     pg.wait_for_timeout(400); pg.screenshot(path=out + '/l2.png'); pg.evaluate('__mt.passed') or bad.append('l2')
     # 실제 로봇 수업: 카드 · 보정 값이 코드에 들어가는지 · 보내기 창
+    # Sim2Real: 시뮬레이터 60cm → 진짜처럼 40cm → 까닭 3개 → 속도 맞추기 → 다음은 실제 로봇
+    pg.evaluate("__mt.open('sr')"); sr = lambda k: (pg.click(f'[data-sr="{k}"]'), any((pg.wait_for_timeout(100), pg.locator('[data-sr][disabled]').count() == 0)[1] for _ in range(400)) or bad.append('sr 멈춤 ' + k))
+    sr('0'); sr('1'); [pg.click(f'[data-why="{i}"]') for i in (2, 0, 1)]; pg.locator('[data-sr="150"]').count() == 0 or bad.append('sr 까닭 전에 열림'); pg.click('[data-why="3"]'); sr('110'); pg.locator('[data-sr=end]').count() == 0 or bad.append('sr 맞추기 전에 열림'); sr('150')
+    [''.join(c for c in x if c.isdigit()) for x in pg.locator('.big2').all_inner_texts()] == ['60', '40', '60'] or bad.append('sr 거리 ' + str(pg.locator('.big2').all_inner_texts())); pg.click('[data-sr=end]'); pg.locator('#pass').is_visible() or bad.append('sr 통과'); pg.screenshot(path=f'{out}/sr.png'); pg.click('#pass [data-a=next]'); pg.evaluate("[__mt.L.id,document.querySelector('#cards').scrollTop]") == ['w1', 0] or bad.append('sr 다음')
     for l in ('w1', 'w2', 'w3'):
         pg.evaluate(f"__mt.open('{l}')"); pg.wait_for_timeout(400)
         if l == 'w2': pg.fill('[data-real=cm]', '32'); pg.fill('[data-real=deg]', '200'); pg.check('[data-real=m2r]')

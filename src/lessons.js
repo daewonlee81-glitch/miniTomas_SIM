@@ -1,4 +1,4 @@
-// lessons.js — 수업 22개: 경기장 · 통과 조건 · 쓰는 블록 · 예시 답안 (글은 i18n.js)
+// lessons.js — 수업 26개: 경기장 · 통과 조건 · 쓰는 블록 · 예시 답안 (글은 i18n.js)
 import { smooth, build, ROBOT as R } from './engine.js';
 const M1 = ['mt_move'], M2 = ['mt_move', 'mt_turn'], MA = ['mt_move', 'mt_turn', 'mt_run', 'mt_spin', 'mt_wheels', 'mt_motor', 'mt_stop'];
 const S = ['mt_distance', 'mt_bumper', 'mt_black', 'mt_timer', 'mt_timer_reset'], CT = ['mt_wait', 'mt_repeat', 'mt_forever', 'mt_if', 'mt_ifelse', 'mt_wait_until', 'mt_until', 'mt_stopall'];
@@ -46,6 +46,8 @@ export const LESSONS = [
   { id: 'l2', u: 0, kind: 'power', world: () => flat(120, 90, { x: 0, y: 0, h: 0.5 }), checks: [s => s.powerDone], blocks: [] },
   { id: 'l3', u: 0, world: () => flat(140, 100, { x: 0, y: 25 }), checks: [s => s.dist > 10, ended], blocks: M1, sol: [['fwd', 100, 1]] },
 
+  // Sim2Real: 같은 프로그램을 시뮬레이터 → 진짜처럼(2/3만 감) → 맞춘 뒤 다시. 초록 줄은 60cm 앞
+  { id: 'sr', u: 0, kind: 's2r', world: () => flat(140, 130, { x: 0, y: 40 }, { zones: [z('goal', 0, -20, 44, 12)] }), checks: [s => s.srDone], blocks: [] },
   { id: 'w1', u: 0, kind: 'real', world: () => flat(120, 90, { x: 0, y: 0, h: 0.5 }), checks: [s => s.realDone], blocks: [] },
 
   { id: 'm1', u: 1, world: () => flat(140, 120, { x: 0, y: 40 }, { zones: [z('goal', 0, -20)] }), checks: [s => ended(s) && s.zone('goal')], blocks: M1, sol: [['fwd', 100, 3]] },
