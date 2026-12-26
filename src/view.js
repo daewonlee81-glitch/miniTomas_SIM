@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Fall, solids, robotShape, boxShape } from './fall.js';
 import { makeRobot } from './robot.js';
 let cheap = false; // 가벼운 화면: 단순한 재질 · 그림자 없음
 const mat = (color, { map, emissive, emissiveIntensity, ...o } = {}) => { const c = { color, ...(map && { map }), ...(emissive && { emissive, emissiveIntensity }) }; return cheap ? new THREE.MeshLambertMaterial(c) : new THREE.MeshStandardMaterial({ ...c, roughness: .62, metalness: .05, ...o }); };
@@ -54,11 +55,11 @@ export class View {
   size() { const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return; this.r.setSize(w, h); this.dirty = true; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.sim && this.mode !== 'O') this.camera(true); }
   load(sim, keep) {
     this.sim = sim; this.pick(); const w = sim.w; if (this.field) { this.s.remove(this.field); this.field.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); }
-    const f = this.field = new THREE.Group(); this.s.add(f); this.dyn = []; this.fall = 0; this.floor = w.boards ? -12 : w.ring ? -6 : -1;
+    const f = this.field = new THREE.Group(); this.s.add(f); this.dyn = []; if (this.fsim !== sim) { this.fsim = sim; this.falls = new Map(); this.side = null; } this.sol = null; this.floor = w.boards ? -12 : w.ring ? -6 : -1;
     const fl = mesh(new THREE.PlaneGeometry(1200, 1200), mat('#aab4b8', { roughness: 1, envMapIntensity: .4 }), 0, this.floor, 0); fl.rotation.x = -Math.PI / 2; fl.castShadow = false; f.add(fl);
     if (w.boards) { const wood = mat('#d8b27a'), wood2 = mat('#cfa668'); w.boards.forEach(([a, b], i) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) + w.bw, q = mesh(new THREE.BoxGeometry(w.bw, 2, l), i % 2 ? wood : wood2, (a[0] + b[0]) / 2, -1 - i * .012, (a[1] + b[1]) / 2); q.rotation.y = -Math.atan2(b[0] - a[0], -(b[1] - a[1])); f.add(q); for (const p of [a, b]) f.add(box(6, 10, 6, mat('#a98a5c'), p[0], -7, p[1], .4)); });
       const disc = (p, c) => { const q = mesh(new THREE.CircleGeometry(8.5, 40), mat(c), p[0], .04, p[1]); q.rotation.x = -Math.PI / 2; q.castShadow = false; f.add(q); }; disc(w.nodes[0], '#f3a26b'); disc(w.nodes.at(-1), '#8fd3c0'); }
-    else if (w.ring) { f.add(cyl(w.ring, 4, mat('#fafafa'), 0, -2, 0, 'y', 72)); const q = mesh(new THREE.CircleGeometry(w.ring - 5, 72), mat('#1d2123', { roughness: .8 }), 0, .03, 0); q.rotation.x = -Math.PI / 2; q.castShadow = false; f.add(q); }
+    else if (w.ring) { f.add(cyl(w.ring, 6, mat('#fafafa'), 0, -3, 0, 'y', 72)); const q = mesh(new THREE.CircleGeometry(w.ring - 5, 72), mat('#1d2123', { roughness: .8 }), 0, .03, 0); q.rotation.x = -Math.PI / 2; q.castShadow = false; f.add(q); }
     else { const q = mesh(new THREE.PlaneGeometry(w.w, w.h), mat({ slip: '#a9c6d6', carpet: '#c4a98c' }[sim.opt.floor] || '#c9cdcf', { map: mapTexture(w), roughness: .95, envMapIntensity: .5 }), 0, 0, 0); q.rotation.x = -Math.PI / 2; q.castShadow = false; f.add(q); }
     for (const b of sim.boxes) { const g = new THREE.Group(); if (b.kind === 'tower') { const m = mat(b.color); g.add(box(b.w, 1, 12, m, 0, 19.5, b.d / 2 - 6), box(b.w, 20, 1, m, 0, 10, -b.d / 2 + .5), box(1, 20, b.d, m, -b.w / 2 + .5, 10, 0), box(1, 20, b.d, m, b.w / 2 - .5, 10, 0), box(b.w, 1, 12, mat('#f0f3f5'), 0, 19.5, 0)); } else g.add(box(b.w, b.H, b.d, mat(b.color), 0, b.H / 2, 0, .4)); g.position.set(b.x, 0, b.y); g.rotation.y = -(b.h || 0); f.add(g); this.dyn.push([b, g]); }
     if (sim.opp) { this.opp = oppBot(); f.add(this.opp); } else this.opp = null;
@@ -69,7 +70,9 @@ export class View {
   camera(jump, dt = .016) {
     const s = this.sim; if (!s) return; if (this.mode === 'O' && !this.foc) return this.ctl.update();
     let p, t; const k = Math.tan(this.cam.fov * Math.PI / 360), a = this.cam.aspect;
-    if (this.foc) { const c = Math.cos(s.h), n = Math.sin(s.h), t2 = q => [q[0] * c - q[2] * n + s.x, q[1], q[0] * n + q[2] * c + s.y], q = Math.max(1, 1.1 / a), [f, o] = this.foc; p = t2(f.map((v, i) => o[i] + (v - o[i]) * q)); t = t2(o); }
+    const F = s.fail === 'fall' && !this.close && this.falls?.get(s); // 떨어지면 옆에서 가까이 보여 줌(판이 가리지 않는 바깥쪽에서)
+    if (F) { const g = s.gs[0] + s.gs[1] < 0 ? -1 : 1, q = this.side ||= [Math.sin(s.h) * g, -Math.cos(s.h) * g], z = 46 * Math.max(1, 1.1 / a); p = [F.p.x + (q[0] * .55 - q[1] * .7) * z, 26 * Math.max(1, 1.1 / a), F.p.z + (q[1] * .55 + q[0] * .7) * z]; t = [F.p.x, -3, F.p.z]; }
+    else if (this.foc) { const c = Math.cos(s.h), n = Math.sin(s.h), t2 = q => [q[0] * c - q[2] * n + s.x, q[1], q[0] * n + q[2] * c + s.y], q = Math.max(1, 1.1 / a), [f, o] = this.foc; p = t2(f.map((v, i) => o[i] + (v - o[i]) * q)); t = t2(o); }
     else if (this.close) { p = [-13.5, 15, -19]; t = [0, 4.6, 0]; const q = Math.max(1, 1.15 / a); p = p.map(v => v * q); }
     else if (this.mode === 'T') { const h = Math.max(this.span[1] / 2 / k, this.span[0] / 2 / k / a) * 1.04; p = [0, h, .01]; t = [0, 0, 0]; }
     else { const W = this.span[0], H = this.span[1], far = Math.max(H / 2 / k, W / 2 / k / a); const cx = s.x * .5, cy = s.y * .5; p = [cx, Math.min(far * .62, 125) * Math.max(1, .9 / a), cy + Math.min(far * .62, 125) * Math.max(1, .9 / a)]; t = [cx, 0, cy]; }
@@ -77,17 +80,23 @@ export class View {
   }
   draw(dt, now = 0) { // 그렸으면 true. 바뀐 것이 없으면 그리지 않음
     if (now) { if (now - this.at < LEVEL[this.lv].gap) { this.rest = (this.rest || 0) + dt; return false; } dt += this.rest || 0; this.rest = 0; }
-    const s = this.sim, b = this.bot; if (!s) return; if (s.fail === 'fall' || s.fail === 'ring') this.fall = Math.min(1, this.fall + dt * 2.4);
-    b.g.position.set(s.x, this.fall * this.fall * (this.floor + 2), s.y); b.g.rotation.set(this.fall * .5, -s.h, this.fall * .35, 'YXZ'); b.wheels.forEach((w, i) => { w.rotation.x = -s.spin[i]; });
+    const s = this.sim, b = this.bot; if (!s) return; const off = s.fail === 'fall' || s.fail === 'ring', B = off && this.drop(s, dt);
+    if (B) B.pose(b.g); else { b.g.position.set(s.x, 0, s.y); b.g.rotation.set(0, -s.h, 0, 'YXZ'); } b.wheels.forEach((w, i) => { w.rotation.x = -s.spin[i] - (B ? B.roll[i] : 0); });
     b.press(s.bl, s.br); b.led.color.set(this.pw ? '#3be06a' : '#3a4440'); b.led.emissive.set(this.pw ? '#22d455' : '#000000'); b.led.emissiveIntensity = 1.6; b.knob(this.pw);
-    for (const [o, g] of this.dyn) { const out = s.outBoxes?.includes(o); g.position.set(o.x, out ? this.floor : 0, o.y); }
-    if (this.opp) { const o = s.opp; this.opp.position.set(o.x, o.out ? this.floor + 1 : 0, o.y); this.opp.rotation.set(o.out ? .5 : 0, -o.h, o.out ? .4 : 0, 'YXZ'); }
+    for (const [o, g] of this.dyn) if (s.outBoxes?.includes(o)) this.drop(s, dt, o, [o.w, o.H, o.d]).pose(g); else g.position.set(o.x, 0, o.y);
+    if (this.opp) { const o = s.opp; if (o.out) this.drop(s, dt, o, [16, 10, 18]).pose(this.opp); else { this.opp.position.set(o.x, 0, o.y); this.opp.rotation.set(0, -o.h, 0, 'YXZ'); } }
     if (this.ball) { if (s.mem.ball) { const t = s.w.boxes[0]; this.ball.position.set(t.x, 2, t.y - 2); } else { const p = s.at(0, 1); this.ball.position.set(p[0], 12.4, p[1]); } }
     if (this.n !== s.trail.length || this.ts !== s) { this.n = s.trail.length; this.ts = s; const a = new Float32Array(Math.max(2, s.trail.length) * 3); s.trail.forEach((q, i) => { a[i * 3] = q[0]; a[i * 3 + 1] = .15; a[i * 3 + 2] = q[1]; }); this.trail.geometry.dispose(); this.trail.geometry = new THREE.BufferGeometry(); this.trail.geometry.setAttribute('position', new THREE.BufferAttribute(a, 3)); this.trail.visible = s.trail.length > 1; }
-    this.camera(false, dt); this.blob.position.set(s.x, .06 + b.g.position.y, s.y); this.blob.rotation.z = -s.h; this.blob.visible = this.lv === 0 && !this.fall;
-    const k = [s.x, s.y, s.h, s.spin[0], s.spin[1], this.fall, +s.bl, +s.br, +this.pw, s.trail.length, s.opp?.x || 0, s.opp?.y || 0, s.opp?.h || 0, +!!s.opp?.out, +!!s.mem.ball, ...this.cam.position.toArray(), ...this.cam.quaternion.toArray().map(v => v * 50)]; for (const [o] of this.dyn) k.push(o.x, o.y, s.outBoxes?.includes(o) ? 1 : 0);
+    this.camera(false, dt); this.blob.position.set(s.x, .06 + b.g.position.y, s.y); this.blob.rotation.z = -s.h; this.blob.visible = this.lv === 0 && !off;
+    const k = [s.x, s.y, s.h, s.spin[0], s.spin[1], +off, +s.bl, +s.br, +this.pw, s.trail.length, s.opp?.x || 0, s.opp?.y || 0, s.opp?.h || 0, +!!s.opp?.out, +!!s.mem.ball, ...this.cam.position.toArray(), ...this.cam.quaternion.toArray().map(v => v * 50)]; for (const [o] of this.dyn) k.push(o.x, o.y, s.outBoxes?.includes(o) ? 1 : 0);
     const K = this.key; if (!this.dirty && K && K.length === k.length && k.every((v, i) => Math.abs(v - K[i]) < .004)) { this.at = 0; return false; }
     this.key = k; this.dirty = false; if (now) { if (this.at) this.pace(now - this.at); this.at = now; } this.r.render(this.s, this.cam); return true;
+  }
+  drop(s, dt, o, size) { // 떨어지는 장면: 벗어난 순간의 속도를 이어받아 한 번 계산해 두고 이어감 (o 없음 = 로봇, 있으면 밀려난 상자 · 상대)
+    const S = this.sol ||= solids(s.w, this.floor); let f = this.falls.get(o || s); if (!f) {
+      const at = o || s, l = Math.hypot(at.x, at.y) || 1, k = s.w.ring ? (o ? 16 : 8) / l : 0, out = { x: at.x, z: at.y, h: at.h || 0, vx: at.x * k, vz: at.y * k }; // 스모: 밀리던 방향(바깥)으로
+      f = o ? new Fall(boxShape(...size), S, { ...out, v: o.v || 0 }) : new Fall(robotShape(), S, { ...out, v: (s.gs[0] + s.gs[1]) / 2, om: s.spinNow || 0, drive: s.gs.map(v => v / s.floor.roll) }); this.falls.set(o || s, f); }
+    if (!f.done) { f.run(dt); this.dirty = true; } return f;
   }
   mark(k) { this.foc = k ? this.bot.focus[k] : null; }
   headPos() { const v = new THREE.Vector3(this.sim.x, 14, this.sim.y).project(this.cam); return [(v.x + 1) / 2 * this.el.clientWidth, (1 - v.y) / 2 * this.el.clientHeight]; }
