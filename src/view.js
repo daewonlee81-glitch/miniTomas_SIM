@@ -8,6 +8,7 @@ import { makeRobot } from './robot.js';
 let cheap = false; // 가벼운 화면: 단순한 재질 · 그림자 없음
 const mat = (color, { map, emissive, emissiveIntensity, ...o } = {}) => { const c = { color, ...(map && { map }), ...(emissive && { emissive, emissiveIntensity }) }; return cheap ? new THREE.MeshLambertMaterial(c) : new THREE.MeshStandardMaterial({ ...c, roughness: .62, metalness: .05, ...o }); };
 /* 화면 단계 0 가볍게 · 1 보통 · 2 선명하게 */
+const STEPS = [['m1', 'm2'], ['us', 'line', 'bumpL', 'bumpR'], ['batt']]; // 카드마다 꽂는 선
 const LEVEL = [{ dpr: 1, shadow: 0, gap: 27 }, { dpr: 1.5, shadow: 1024, gap: 13 }, { dpr: 2, shadow: 2048, gap: 13 }];
 const soft = gl => { const e = gl?.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software|basic render/i.test(gl ? String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''); }; // 그래픽 장치 없이 CPU 로 그리는 기기
 export function guess(gl) { // 처음 값: 그래픽 장치가 없거나 메모리 · 코어가 적으면 낮게
@@ -46,7 +47,7 @@ export class View {
     const L = LEVEL[this.lv], d = this.sun; cheap = this.lv === 0; this.r.shadowMap.enabled = d.castShadow = L.shadow > 0; if (L.shadow) { d.shadow.map?.dispose(); d.shadow.map = null; d.shadow.mapSize.set(L.shadow, L.shadow); } this.blob.visible = cheap; this.r.setPixelRatio(Math.min(L.dpr, devicePixelRatio || 1) * this.scale);
     if (!cheap && !this.env) { const pm = new THREE.PMREMGenerator(this.r); this.env = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); } this.s.environment = cheap ? null : this.env; this.s.environmentIntensity = .45; this.hemi.intensity = cheap ? 2.75 : .95; if (this.sim) { const m = this.mode; this.load(this.sim, true); this.mode = m; } this.dirty = true;
   }
-  pick() { const light = this.lv < 2 && !this.close, k = `${+light}${+cheap}`, b = this.bots[k] ||= makeRobot(light, cheap); if (this.bot !== b) { if (this.bot) this.s.remove(this.bot.g); this.bot = b; this.s.add(b.g); this.dirty = true; } } // 멀리서 달릴 때는 가벼운 모형
+  pick() { const light = this.lv < 2 && !this.close, k = `${+light}${+cheap}${+!!this.cable}`, b = this.bots[k] ||= makeRobot(light, cheap, !!this.cable); if (this.bot !== b) { if (this.bot) this.s.remove(this.bot.g); this.bot = b; this.s.add(b.g); this.dirty = true; } } // 멀리서 달릴 때는 가벼운 모형
   quality(level, last) { this.auto = level === 'auto'; this.lv = this.auto ? last ?? guess(this.r.getContext()) : +level; this.scale = 1; this.slow = this.cnt = 0; this.apply(); this.size(); }
   pace(ms) { // 이어서 그리는 동안 걸린 시간을 재서 느리면 한 단계씩 낮춤
     if (!this.auto || ms > 700) return; if (++this.cnt <= 5) return; this.slow += ms; if (this.cnt < 35) return; const a = this.slow / 30; this.cnt = this.slow = 0; if (a < (this.lv ? 36 : 60)) return;
@@ -82,7 +83,7 @@ export class View {
     if (now) { if (now - this.at < LEVEL[this.lv].gap) { this.rest = (this.rest || 0) + dt; return false; } dt += this.rest || 0; this.rest = 0; }
     const s = this.sim, b = this.bot; if (!s) return; const off = s.fail === 'fall' || s.fail === 'ring', B = off && this.drop(s, dt);
     if (B) B.pose(b.g); else { b.g.position.set(s.x, 0, s.y); b.g.rotation.set(0, -s.h, 0, 'YXZ'); } b.wheels.forEach((w, i) => { w.rotation.x = -s.spin[i] - (B ? B.roll[i] : 0); });
-    b.press(s.bl, s.br); b.led.color.set(this.pw ? '#3be06a' : '#3a4440'); b.led.emissive.set(this.pw ? '#22d455' : '#000000'); b.led.emissiveIntensity = 1.6; b.knob(this.pw);
+    b.press(s.bl, s.br); b.led.color.set(this.pw ? '#3be06a' : '#3a4440'); b.led.emissive.set(this.pw ? '#22d455' : '#000000'); b.led.emissiveIntensity = 1.6; b.knob(this.pw); if (this.cable) this.wire(b, dt);
     for (const [o, g] of this.dyn) if (s.outBoxes?.includes(o)) this.drop(s, dt, o, [o.w, o.H, o.d]).pose(g); else g.position.set(o.x, 0, o.y);
     if (this.opp) { const o = s.opp; if (o.out) this.drop(s, dt, o, [16, 10, 18]).pose(this.opp); else { this.opp.position.set(o.x, 0, o.y); this.opp.rotation.set(0, -o.h, 0, 'YXZ'); } }
     if (this.ball) { if (s.mem.ball) { const t = s.w.boxes[0]; this.ball.position.set(t.x, 2, t.y - 2); } else { const p = s.at(0, 1); this.ball.position.set(p[0], 12.4, p[1]); } }
@@ -98,6 +99,18 @@ export class View {
       f = o ? new Fall(boxShape(...size), S, { ...out, v: o.v || 0 }) : new Fall(robotShape(), S, { ...out, v: (s.gs[0] + s.gs[1]) / 2, om: s.spinNow || 0, drive: s.gs.map(v => v / s.floor.roll) }); this.falls.set(o || s, f); }
     if (!f.done) { f.run(dt); this.dirty = true; } return f;
   }
+  /* 전원 수업: 선 꽂기 움직임. cable = { 선 이름: 0 빠짐 ~ 1 꽂힘 } */
+  cables(on, n = 0) { this.cable = on ? Object.fromEntries(STEPS.flatMap((s, i) => s.map(id => [id, i < n ? 1 : 0]))) : null; this.play = []; this.flow = 0; this.kn = null; this.dirty = true; }
+  plugIn(i) { if (!this.cable) return; for (const q of this.play) this.cable[q] = 1; const still = matchMedia('(prefers-reduced-motion:reduce)').matches; this.play = []; this.kn = null; this.mark('c' + i);
+    if (i < 3) { for (const id of STEPS[i]) this.cable[id] = still ? 1 : 0; if (!still) this.play = [...STEPS[i]]; this.wait = .55; } else if (!still) { this.kn = -.6; this.flow = 0; } this.dirty = true; }
+  wire(b, dt) {
+    dt = Math.min(dt, .1); if (this.wait > 0) this.wait -= dt; else if (this.play.length) { const id = this.play[0]; this.cable[id] = Math.min(1, this.cable[id] + dt / .95); if (this.cable[id] === 1) { this.play.shift(); this.wait = .12; } } if (this.play.length) this.dirty = true;
+    for (const id in this.cable) b.plug(id, this.cable[id]);
+    if (!this.glow) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 1, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(.25, 'rgba(255,255,255,.65)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); const tx = new THREE.CanvasTexture(c), sp = c => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, color: c, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); this.s.add(s); return s; }; this.glow = sp('#3dff7a'); this.sparks = Array.from({ length: 14 }, () => sp('#ffb000')); }
+    let lit = this.pw; if (this.kn !== null) { this.kn += dt; const k = THREE.MathUtils.smoothstep(this.kn, 0, .35); b.knob(false); b.knobAt(k); lit = this.kn > .4; this.dirty = true; if (this.kn > .4) this.flow = Math.min(3.6, this.flow + dt); if (this.flow >= 3.6) { this.kn = null; this.mark('all'); } }
+    if (!lit) { b.led.color.set('#3a4440'); b.led.emissive.set('#000'); } const T = this.flow, W = (p) => b.g.localToWorld(p), G = this.glow; G.visible = lit; if (lit) { W(G.position.set(...b.ledAt)); G.scale.setScalar(1.5 + (this.kn !== null ? 1.6 * Math.exp(-T * 2.2) + .25 * Math.sin(T * 9) * Math.exp(-T) : 0)); }
+    this.sparks.forEach((s, i) => { const id = ['batt', 'm1', 'm2', 'us', 'line', 'bumpL', 'bumpR'][i >> 1], t = (id === 'batt' ? T : T - 1) * .75 - (i & 1) * .45; s.visible = this.kn !== null && t > 0 && t < 1; if (s.visible) { W(b.wires[id].curve.getPoint(id === 'batt' ? t : 1 - t, s.position)); s.scale.setScalar(1.25); } }); // 전기: 배터리 → 보드 → 모터 · 센서
+  }
   mark(k) { this.foc = k ? this.bot.focus[k] : null; }
   headPos() { const v = new THREE.Vector3(this.sim.x, 14, this.sim.y).project(this.cam); return [(v.x + 1) / 2 * this.el.clientWidth, (1 - v.y) / 2 * this.el.clientHeight]; }
 }
@@ -105,7 +118,7 @@ export class View {
 /* WebGL2 가 없는 기기: 위에서 본 평면 그림으로 대신함 (수업은 똑같이 됨) */
 export class View2D {
   constructor(el) { this.el = el; this.flat = true; this.c = el.appendChild(document.createElement('canvas')); this.c.style.cssText = 'display:block;width:100%;height:100%'; this.mode = 'T'; this.pw = true; new ResizeObserver(() => this.size()).observe(el); this.size(); }
-  size() { const d = Math.min(1.5, devicePixelRatio || 1); this.c.width = this.el.clientWidth * d; this.c.height = this.el.clientHeight * d; this.dirty = true; } quality() {} setMode(m) { this.mode = m; this.dirty = true; } mark(k) { this.foc = k; this.dirty = true; }
+  size() { const d = Math.min(1.5, devicePixelRatio || 1); this.c.width = this.el.clientWidth * d; this.c.height = this.el.clientHeight * d; this.dirty = true; } quality() {} cables() {} plugIn(i) { this.mark(['motor', 'us', 'batt', 'board'][i]); } setMode(m) { this.mode = m; this.dirty = true; } mark(k) { this.foc = k; this.dirty = true; }
   load(sim) { this.sim = sim; const w = sim.w; this.map = w.boards || w.ring ? null : mapCanvas(w, 1000); this.dirty = true; }
   fit() { const w = this.sim.w, W = this.c.width, H = this.c.height, z = this.close ? 34 : 0; return z ? Math.min(W, H) / z : Math.min(W / w.w, H / w.h) * .96; }
   draw(dt, now) {

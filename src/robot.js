@@ -44,7 +44,7 @@ export function mainBoard() {
   });
   const y = .16, put = (m, u, v, r = 0) => { m.position.set(u / 10, y, v / 10); m.rotation.y = r; g.add(m); return m; }, P = g.userData.port = {};
   // 전원 스위치 · DC 잭 · USB-C
-  put(grp(box(.6, .5, 1.25, PLA('#26292c'), 0, .25, 0), box(.63, .26, 1.28, metal('#c2c6c9'), 0, .4, 0), box(.36, .02, .8, PLA('#17191b'), 0, .54, 0)), -20.5, -28); const knob = box(.32, .42, .4, PLA('#1b1d1f'), 0, .72, 0, .04); g.add(knob); g.userData.knob = on => knob.position.set(-2.05, y + .72, -2.8 + (on ? -.2 : .2)); g.userData.knob(true);
+  put(grp(box(.6, .5, 1.25, PLA('#26292c'), 0, .25, 0), box(.63, .26, 1.28, metal('#c2c6c9'), 0, .4, 0), box(.36, .02, .8, PLA('#17191b'), 0, .54, 0)), -20.5, -28); const knob = box(.32, .42, .4, PLA('#1b1d1f'), 0, .72, 0, .04); g.add(knob); g.userData.knob = on => knob.position.set(-2.05, y + .72, -2.8 + (on ? .2 : -.2)); g.userData.knobAt = k => knob.position.set(-2.05, y + .72, -2.8 - .2 + .4 * k); g.userData.knob(true);
   put(grp(box(.9, .65, .36, PLA('#1a1c1e'), 0, .33, -.55, .04), box(.9, .56, 1, PLA('#1a1c1e'), 0, .28, .1), cyl(.44, 1.05, PLA('#1a1c1e'), 0, .62, .1, 'z', 32), cyl(.3, .02, PLA('#050607'), 0, .62, -.74, 'z', 28), cyl(.09, .5, metal(), 0, .62, -.52, 'z', 14), box(1.12, .06, .26, metal(), 0, .03, .35)), 2.5, -28.5); P.dc = [.25, y + .62, -3.62];
   put(grp(box(.9, .33, .74, metal('#c9ccce'), 0, .19, 0, .13), box(.66, .14, .02, PLA('#101214'), 0, .19, -.372, .01), ...Array.from({ length: 9 }, (_, i) => box(.03, .03, .16, metal('#d9c98a'), (i - 4) * .075, .03, .42))), 13.5, -30.5);
   // 모터 커넥터 (왼쪽 M1·M2, 오른쪽 M3·M4)
@@ -99,7 +99,7 @@ function bake(root, cheap) {
   for (const o of drop) if (!o.userData.shared) o.geometry.dispose();
 }
 const S100 = new THREE.Matrix4().makeScale(.01, .01, .01); // 자료는 1/100 LDU
-export function makeRobot(light = false, cheap = false) { lite = light;
+export function makeRobot(light = false, cheap = false, cables = false) { lite = light;
   const g = new THREE.Group(), P = {}, part = k => P[k] || (g.add(P[k] = Object.assign(new THREE.Group(), { userData: { part: k, node: true } })), P[k]);
   const wheels = [0, 1].map(i => at(new THREE.Group(), (i ? 1 : -1) * .001, 2.8, 0)), arms = [new THREE.Group(), new THREE.Group()], body = new THREE.Group(); g.add(body, ...wheels); part('bump').add(...arms); for (const o of [...wheels, ...arms]) o.userData.node = true;
   { const G = decode(light ? 1 : 0);
@@ -115,15 +115,25 @@ export function makeRobot(light = false, cheap = false) { lite = light;
   const ln = lineSensor(); ln.rotation.z = Math.PI; ln.position.set(0, 1.56, -3.4); part('line').add(ln, cyl(.32, .14, metal(), 0, 1.33, -3.2, 'y', 20));
   const bp = [-1, 1].map(s => { const c = collision(s < 0 ? 'L' : 'R'); c.rotation.set(0, 0, 0); c.position.set(s * 4.1, 3.24, -3.75); part('bump').add(c, box(.8, .24, 2.2, PLA('#eeeeee'), s * 4.1, 3.12, -3.9, .06)); return c; });
   // 배선
-  const w = (k, a, b, mid, cs) => cs.forEach((c, i) => { const o = (i - (cs.length - 1) / 2) * .13; part(k).add(tube([a, ...mid, b].map((p, n, l) => n === 0 || n === l.length - 1 ? [p[0] + o, p[1], p[2]] : [p[0] + o * 1.2, p[1] + o * .4, p[2]]), .062, c)); });
-  const bw = p => [p[0], p[1] + 9.35, p[2]], q = B.userData.port, BK = '#1b1d1f', RD = '#c8231f', WH = '#f1f1ec', YE = '#e6b422';
-  w('motor', [-1.6, 3.6, 1.45], bw(q.m1), [[-2.6, 4.2, 2.6], [-4.75, 6.4, 1.6], [-4.8, 9.3, -.8], [-3.6, 9.9, -1.6]], [BK, BK]); w('motor', [1.6, 3.6, 1.45], bw(q.m2), [[1.2, 4.4, 3.3], [-2.4, 4.9, 4.1], [-5.1, 7, 2.4], [-5, 9.6, .3], [-3.6, 9.95, -.8]], [BK, BK]);
-  w('batt', [0, 6.6, 2.7], [q.dc[0], q.dc[1] + 9.35, q.dc[2] - .9], [[.8, 6.7, 4], [3.6, 8.3, 4.2], [4.7, 9.8, 1], [4.2, 10.2, -3.4], [2, 10.1, -5.2]], [BK]); part('batt').add(cyl(.42, 1.1, PLA('#1a1c1e'), q.dc[0], q.dc[1] + 9.35, q.dc[2] - .5, 'z', 24));
-  w('us', [0, 6.1, -4.75], bw(q.h1), [[-.6, 5.9, -4.5], [-2.2, 7.6, -4.7], [-3.8, 10.4, -3], [-3, 11.2, -.6]], [BK, RD, WH, YE]);
-  w('line', [0, 1.9, -1.35], bw(q.h2), [[.2, 1.4, -.6], [-.2, 1.1, 1.4], [-2.4, 1.6, 2.9], [-4.6, 6, 3.2], [-4.4, 10.4, 2.4], [-3, 11, 1.7]], [BK, RD, WH]);
-  bp.forEach((c, i) => { const s = i ? 1 : -1; w('bump', [s * 4.1, 3.75, -1.9], bw(i ? q.h3 : [q.h1[0], q.h1[1], q.h1[2] + .35]), [[s * 4.7, 4.6, -1.5], [s * 4.75, 8.4, -.2 + i], [s * 3.9, 10.8, .5 + i]], [BK, RD, WH]); });
-  const focus = { board: [[-4.5, 18.5, 9], [0, 9.6, 0]], motor: [[-13, 7, 9], [-2.5, 3.2, 0]], batt: [[-14, 9, 7], [0, 6.6, 0]], us: [[-5, 9, -17], [0, 6.6, -5]], bump: [[-7, 9, -17], [0, 3.2, -5]], line: [[-6, -3.4, -11], [0, 1.5, -3.6]] };
+  // 배선: 선마다 끝에 플러그. cables 이면 선을 따로 두어 꽂고 빼는 움직임을 보여 줌(전원 수업)
+  const bw = p => [p[0], p[1] + 9.35, p[2]], q = B.userData.port, BK = '#1b1d1f', RD = '#c8231f', WH = '#f1f1ec', YE = '#e6b422', wires = {};
+  const w = (id, k, a, b, mid, cs, plug, out, away) => { const c = grp(...cs.map((c, i) => { const o = (i - (cs.length - 1) / 2) * .13; return tube([a, ...mid, b].map((p, n, l) => n === 0 || n === l.length - 1 ? [p[0] + (out[0] ? 0 : o), p[1], p[2] + (out[0] && n ? o : 0)] : [p[0] + o * 1.2, p[1] + o * .4, p[2]]), .062, c); }), ...plug); part(k).add(c); if (cables) { c.userData.node = true; wires[id] = { c, out, away, curve: new THREE.CatmullRomCurve3([a, ...mid, b].map(p => new THREE.Vector3(...p)), false, 'catmullrom', .35) }; } };
+  const xhp = p => [box(.62, .4, .56, PLA('#f7f7f4'), p[0] - .12, p[1], p[2], .04), box(.2, .46, .3, PLA('#e9e9e4'), p[0] - .2, p[1] + .04, p[2], .03)], dup = (p, d = .25) => [box(.76, 1.05, d, PLA('#17191b'), p[0], p[1] + .32, p[2], .02)], top = p => [p[0], p[1] + .8, p[2]], up = [0, 1.7, 0];
+  const m1 = bw(q.m1), m2 = bw(q.m2), h1 = bw([q.h1[0], q.h1[1], -.154]), h2 = bw([q.h1[0], q.h1[1], .227]), h3 = bw([q.h1[0], q.h1[1], .481]), h4 = bw([2.14, q.h1[1], 2.513]), dc = bw(q.dc);
+  w('m1', 'motor', [-1.6, 3.6, 1.45], [m1[0] - .4, m1[1], m1[2]], [[-2.6, 4.2, 2.6], [-4.75, 6.4, 1.6], [-4.8, 9.3, -.8], [-3.9, 9.9, -1.6]], [BK, BK], xhp(m1), [-1.5, 0, 0], [-.9, 1.7, -.9]);
+  w('m2', 'motor', [1.6, 3.6, 1.45], [m2[0] - .4, m2[1], m2[2]], [[1.2, 4.4, 3.3], [-2.4, 4.9, 4.1], [-5.1, 7, 2.4], [-5, 9.6, .3], [-3.9, 9.95, -.8]], [BK, BK], xhp(m2), [-1.5, 0, 0], [-.9, 1.5, .9]);
+  w('batt', 'batt', [0, 6.6, 2.7], [dc[0], dc[1], dc[2] - .6], [[.8, 6.7, 4], [3.6, 8.3, 4.2], [4.7, 9.8, 1], [4.2, 10.2, -3.4], [2, 10.1, -5.2]], [BK], [cyl(.42, 1.1, PLA('#1a1c1e'), dc[0], dc[1], dc[2] - .2, 'z', 24), cyl(.24, .9, metal(), dc[0], dc[1], dc[2] + .75, 'z', 20)], [0, 0, -2.3], [1.5, .9, -.5]);
+  w('us', 'us', [0, 6.1, -4.75], top(h1), [[-.6, 5.9, -4.5], [-2, 7.4, -4.7], [-3.1, 9.9, -4.5], [-3.2, 11.7, -1.8]], [BK, RD, WH, YE], dup(h1, .5), up, [-1.7, .8, -1.5]);
+  w('line', 'line', [0, 1.9, -1.35], top(h2), [[.2, 1.4, -.6], [-.2, 1.1, 1.4], [-2.4, 1.6, 2.9], [-4.6, 6, 3.2], [-4.4, 10.4, 2], [-3, 11.4, .8]], [BK, RD, WH], dup(h2), up, [-2, .5, 1.5]);
+  bp.forEach((c, i) => { const s = i ? 1 : -1; w(i ? 'bumpR' : 'bumpL', 'bump', [s * 4.1, 3.75, -1.9], top(i ? h4 : h3), [[s * 4.7, 4.6, -1.5], [s * 4.75, 8.4, -.2 + i], [s * 3.9, 11, .6 + i]], [BK, RD, WH], dup(i ? h4 : h3), up, [s * 1.7, 1.2, i ? .8 : .1]); });
+  const focus = { board: [[-4.5, 18.5, 9], [0, 9.6, 0]], motor: [[-13, 7, 9], [-2.5, 3.2, 0]], batt: [[-14, 9, 7], [0, 6.6, 0]], us: [[-5, 9, -17], [0, 6.6, -5]], bump: [[-7, 9, -17], [0, 3.2, -5]], line: [[-6, -3.4, -11], [0, 1.5, -3.6]], c0: [[-13, 17, -6], [-3.4, 9.6, -1.2]], c1: [[-9, 19, 8], [-1, 10, .8]], c2: [[7, 15.5, -13], [.4, 9.8, -4]], c3: [[3.4, 19.5, -9.5], [-.5, 9.6, -2.3]], all: [[-13.5, 18, -17], [0, 7.2, -.4]] };
   for (const b of bp) b.userData.swing.userData.node = true; const live = []; g.traverse(o => { if (o === B.userData.knob || o.material === B.userData.led) live.push(o); }); let led; for (const o of live) { o.userData.keep = true; if (cheap) o.material = new THREE.MeshLambertMaterial({ color: o.material.color }); if (o !== B.userData.knob) led = o.material; }
   bake(g, cheap); const empty = []; g.traverse(o => { if (o !== g && !o.isMesh && !o.userData.node) { let has = false; o.traverse(q => { has ||= q.isMesh || q.userData.node; }); if (!has) empty.push(o); } }); empty.forEach(o => o.removeFromParent());
-  return { g, P, wheels, arms, focus, led, knob: B.userData.knob, press: (l, r) => { bp[0].userData.arm(l); bp[1].userData.arm(r); arms[1].position.z = l ? .22 : 0; arms[0].position.z = r ? .22 : 0; } };
+  for (const id in wires) { // 끝으로 갈수록 많이 움직이는 모양 두 개: 단자에서 뽑힌 만큼(out) · 옆으로 비켜난 만큼(away)
+    const { c, out, away, curve } = wires[id], S = curve.getSpacedPoints(80), end = S[80], v = new THREE.Vector3(); wires[id].mesh = c.children;
+    for (const m of c.children) { const p = m.geometry.attributes.position, A = new Float32Array(p.count * 3), Z = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); let b = 0, bd = 1e9; for (let j = 0; j <= 80; j++) { const d = v.distanceToSquared(S[j]); if (d < bd) { bd = d; b = j; } } const u = v.distanceTo(end) < 1.6 ? 1 : THREE.MathUtils.smoothstep(b / 80, .3, .9); for (let k = 0; k < 3; k++) { A[i * 3 + k] = out[k] * u; Z[i * 3 + k] = away[k] * u; } }
+      m.geometry.morphAttributes.position = [new THREE.BufferAttribute(A, 3), new THREE.BufferAttribute(Z, 3)]; m.geometry.morphTargetsRelative = true; m.updateMorphTargets(); m.frustumCulled = false; }
+  }
+  const plug = (id, k) => { const a = 1 - THREE.MathUtils.smoothstep(k, .62, 1), b = 1 - THREE.MathUtils.smoothstep(k, 0, .6); for (const m of wires[id].mesh) { m.morphTargetInfluences[0] = a; m.morphTargetInfluences[1] = b; } }; // k 0 빠짐 → 1 꽂힘
+  return { g, P, wires, plug, ledAt: [1.06, 9.63, -1.46], wheels, arms, focus, led, knob: B.userData.knob, knobAt: B.userData.knobAt, press: (l, r) => { bp[0].userData.arm(l); bp[1].userData.arm(r); arms[1].position.z = l ? .22 : 0; arms[0].position.z = r ? .22 : 0; } };
 }

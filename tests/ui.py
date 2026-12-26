@@ -19,9 +19,12 @@ with sync_playwright() as p:
     pg.evaluate("__mt.open('l1')"); pg.wait_for_timeout(600)
     for k in ['board', 'motor', 'batt', 'us', 'bump', 'line']: pg.click(f'[data-part={k}]')
     pg.wait_for_timeout(300); pg.screenshot(path=out + '/l1.png'); pg.evaluate('__mt.passed') or bad.append('l1')
-    pg.evaluate("__mt.open('l2')"); pg.click('[data-plug="3"]'); pg.wait_for_timeout(300)
-    for i in range(4): pg.click(f'[data-plug="{i}"]')
-    pg.wait_for_timeout(400); pg.screenshot(path=out + '/l2.png'); pg.evaluate('__mt.passed') or bad.append('l2')
+    # 선은 빠진 채로 시작 → 카드마다 꽂힘 → 스위치를 켜야 불이 들어오고 통과
+    cab = lambda: pg.evaluate("(__mt.view.cable&&Object.values(__mt.view.cable).join(''))"); led = lambda: pg.evaluate("__mt.view.bot.led.color.getHexString()"); until = lambda f, n: any((pg.wait_for_timeout(100), f())[1] for _ in range(150)) or bad.append('l2 ' + n)
+    pg.evaluate("__mt.open('l2')"); pg.wait_for_timeout(300); (cab() == '0000000' and led() == '3a4440') or bad.append(f'l2 처음 {cab()} {led()}'); pg.click('[data-plug="3"]'); pg.wait_for_timeout(300); (cab() == '0000000' and led() == '3a4440') or bad.append('l2 스위치 먼저')
+    for i, w in enumerate(('1100000', '1111110', '1111111')): pg.click(f'[data-plug="{i}"]'); until(lambda: cab() == w, f'{i} 꽂힘')
+    led() == '3a4440' or bad.append('l2 스위치 전 불'); pg.click('[data-plug="0"]'); until(lambda: cab() != '1111111', '다시 보기'); until(lambda: cab() == '1111111', '다시 보기 끝'); pg.click('[data-plug="3"]'); until(lambda: led() == '3be06a', '불 켜짐'); until(lambda: pg.evaluate('__mt.passed'), '통과')
+    pg.screenshot(path=out + '/l2.png'); pg.evaluate('__mt.passed') or bad.append('l2')
     # 실제 로봇 수업: 카드 · 보정 값이 코드에 들어가는지 · 보내기 창
     # 배터리 · 바닥 조건과 「실제 로봇과 다름」 안내
     pg.evaluate("__mt.home()"); pg.locator('#home .warn').is_visible() or bad.append('첫 화면 안내'); pg.click('#home .warn button'); '물리엔진은 들어 있지 않아요' in pg.inner_text('dialog') or bad.append('안내 창'); pg.screenshot(path=f'{out}/phys.png'); pg.click('dialog [data-x]'); pg.evaluate("__mt.open('m1')"); pg.locator('#phys').is_visible() or bad.append('수업 안내')
